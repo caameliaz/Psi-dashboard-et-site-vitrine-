@@ -153,3 +153,20 @@ sans `ref` avant ce correctif (si applicable).
 Les admins reçoivent (dans l'app + push) « Stock faible » quand une référence passe sous son seuil et « Rupture de stock » quand elle tombe à 0, **une seule fois par passage**. Elle se réarme quand le stock remonte. Produits finis et matières premières. Une référence vue pour la première fois est enregistrée sans alerte (pas de rafale pour les produits jamais approvisionnés). Contrôle après chaque action de stock, plus un contrôle quotidien à 6 h (UTC) : `/api/cron/stock-alerts`. Code : `src/lib/low-stock.ts`. **Nécessite la migration `20261031190000_stock_alert_state`** (appliquée au déploiement).
 
 Reste possible plus tard : ajouter les références sous le seuil au récap quotidien par email.
+
+---
+
+## 5. Vulnérabilités des dépendances (GitHub Dependabot) — à regarder, pas urgent
+
+**Constaté le 2 décembre 2026** lors d'un push : GitHub signale **136 vulnérabilités** sur la branche principale
+(5 critiques, 46 hautes, 70 modérées, 15 faibles). Elles viennent des **dépendances npm** du projet, pas du code
+écrit pour le site.
+
+Détail : https://github.com/caameliaz/Psi-dashboard-et-site-vitrine-/security/dependabot
+
+**À faire :**
+1. Commencer par les 5 critiques et les 46 hautes. Regarder quels paquets sont concernés et s'ils sont vraiment
+   utilisés côté serveur ou navigateur. Beaucoup peuvent n'être que des outils de développement.
+2. `npm audit` en local pour voir ce qui se corrige sans risque (`npm audit fix`, **sans** `--force`).
+3. Les mises à jour majeures (Next.js, Prisma…) une par une, en testant le site après chacune
+   (connexion, commandes, documents PDF, stock).
