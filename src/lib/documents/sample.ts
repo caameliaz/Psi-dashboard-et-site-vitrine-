@@ -12,7 +12,7 @@ export function sampleDocument(type: DocumentKind, template: DocumentTemplateCon
   ];
   const data: DocumentData = {
     date: new Date().toISOString(),
-    psi: { name: p.name, address: [p.addressHeader, p.city].filter(Boolean).join('\n'), phone: p.phone, rc: p.rc, nif: p.nif, nis: p.nis, rib: p.rib },
+    psi: { name: p.name, address: [p.addressHeader, p.city].filter(Boolean).join('\n'), phone: p.phone, rc: p.rc, nif: p.nif, nis: p.nis, ai: p.ai, rib: p.rib },
     client: { name: 'Sarl Exemple Client', address: 'Cité des Orangers N°4\nKouba, Alger', rc: '0972335 B 06', nif: '000 616289044533', nis: '16281230031', ai: '16187286022' },
     psiFooter: [],
     orderRef: 'CMD-16-0070',

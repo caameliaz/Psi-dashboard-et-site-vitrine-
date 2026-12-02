@@ -14,10 +14,11 @@ export const DEFAULT_SETTINGS: DocumentSettingsData = {
     addressHeader: 'Centre des affaire El Qods, niveau M1',
     city: 'Cheraga- Alger',
     addressFooter: 'Centre des affaires EL QODS, Niveau 5 Cheraga, Alger',
-    phone: '+213 770 169 060',
+    phone: '0770150656',
     rc: '26B 1022595-00/16',
     nif: '00 2616102259525',
     nis: '0 026 1650 00805 45',
+    ai: '',
     rib: 'SGA 021 00003 113007539116',
   },
   vatRate: 19,
@@ -28,13 +29,14 @@ export const DEFAULT_SETTINGS: DocumentSettingsData = {
   defaultDesignation: DEFAULT_DESIGNATION,
 };
 
+// {tel} = téléphone saisi dans Réglages → Documents → Réglages généraux (un seul endroit à modifier).
 const FOOTER_LEGAL = [
   'Sarl PAPER SOLUTIONS INDUSTRY   RC: 26B 1022595-00/16   Nif: 002616102259525   Nis: 0 026 1650 00805 45',
   'RIB: SGA/ 021 00003 113007539116',
-  'Centre des affaires EL QODS, Niveau 5 Cheraga, Alger   Tel: +213770169060',
+  'Centre des affaires EL QODS, Niveau 5 Cheraga, Alger   Tel: {tel}',
 ];
 
-const PARTY_PSI_FACTURE = [f('name', ''), f('address', 'Adresse:'), f('phone', 'Telephone:'), f('rc', 'RC:'), f('nif', 'Nif:'), f('nis', 'Nis:'), f('rib', 'RIB:')];
+const PARTY_PSI_FACTURE = [f('name', ''), f('address', 'Adresse:'), f('phone', 'Telephone:'), f('rc', 'RC:'), f('nif', 'Nif:'), f('nis', 'Nis:'), f('ai', 'AI:'), f('rib', 'RIB:')];
 const PARTY_CLIENT_FACTURE = [f('name', ''), f('address', 'Adresse:'), f('rc', 'RC:'), f('nif', 'Nif:'), f('nis', 'Nis:'), f('ai', 'AI:')];
 const COLS_PRIX = [col('ref', 'Références'), col('designation', 'Désignation'), col('laize', 'Laize(mm)'), col('metrage', 'Métrage(m)'), col('quantity', 'Quantité (nbre rouleaux)'), col('unitPrice', 'PU H.T'), col('amount', 'Montant HT')];
 

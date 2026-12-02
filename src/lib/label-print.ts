@@ -66,7 +66,7 @@ function labelHtml(d: LabelData, index: number, qr: string, origin: string): str
       <thead><tr>${showLa ? '<th>Laize<br>(mm)</th>' : ''}${showGr ? '<th>Grammage<br>(g/m²)</th>' : ''}${showMa ? '<th>Mandrin Ø<br>(mm)</th>' : ''}${showMe ? '<th>Mètres<br>(m)</th>' : ''}<th>Nbre<br>Rouleaux</th></tr></thead>
       <tbody>${rows}${more}</tbody>
     </table>
-    <div class="addr">Centre des affaires El Qods - Cheraga- ALGER<br>Tél: 0770169060 &nbsp; email: contact@psi.dz</div>
+    <div class="addr">Centre des affaires El Qods - Cheraga- ALGER<br>Tél: 0770150656 &nbsp; email: contact@psi.dz</div>
     ${d.count > 1 ? `<div class="refline">Colis ${index}/${d.count}</div>` : ''}
   </div>`;
 }

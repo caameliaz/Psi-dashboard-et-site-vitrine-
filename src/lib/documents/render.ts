@@ -4,7 +4,7 @@
 // Mise en page : bandeau aux couleurs du logo (vert → bleu), en-tête société, titre + cadre d'infos, cartes Entreprise / Client,
 // tableau à en-tête foncé, totaux avec ligne finale mise en valeur, pied de page. Le CONTENU (textes, colonnes, totaux) vient du modèle.
 import { montantEnLettres } from './amount-in-words';
-import { fmtDate, fmtMoney, lineAmount } from './calc';
+import { fmtDate, fmtMoney, footerLines as fillFooter, lineAmount } from './calc';
 import type { DocLine, DocParty, DocumentTemplateConfig, RenderableDocument, TemplateColumn, TemplateField } from './types';
 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
@@ -62,7 +62,8 @@ function partyBox(title: string, fields: TemplateField[], p: DocParty): string {
   if (!nameField || nameField.enabled) rows.push(`<tr><td class="pl">${esc(title)}</td><td class="pv name">${esc(p.name)}</td></tr>`);
   for (const f of fields) {
     if (f.id === 'name' || !f.enabled) continue;
-    const v = partyValue(f.id, p);
+    // Ligne ajoutée à la main dans le modèle : sa valeur est celle saisie dans les réglages.
+    const v = f.custom ? (f.defaultValue ?? '') : partyValue(f.id, p);
     // Une ligne sans valeur (ex. client sans AI) est masquée plutôt qu'affichée vide.
     if (!String(v).trim()) continue;
     rows.push(`<tr><td class="pl">${esc(f.label)}</td><td class="pv">${multi(v)}</td></tr>`);
@@ -105,6 +106,15 @@ table.lines td.designation{text-align:left;line-height:1.45}
 table.lines td.num{text-align:right}
 table.lines td.amount{text-align:right;font-weight:700;color:var(--navy)}
 table.lines td.observation{text-align:left}
+/* Facture / proforma : colonnes chiffrées étroites, la place va au montant (jamais coupé ni à la ligne). */
+table.lines.priced th{font-size:7pt;padding:1.8mm 1mm}
+table.lines.priced td{padding:1.8mm 1.2mm}
+table.lines.priced th.ref{width:12%}
+table.lines.priced th.laize,table.lines.priced th.metrage{width:8%}
+table.lines.priced th.quantity{width:9%}
+table.lines.priced th.unitPrice{width:13%}
+table.lines.priced th.amount{width:17%}
+table.lines td.amount,table.lines td.num{white-space:nowrap}
 table.lines tr{page-break-inside:avoid}
 table.lines thead{display:table-header-group}
 table.lines tr.sp td{border:none;padding:0;height:0}
@@ -139,7 +149,7 @@ export function renderDocumentBody(d: RenderableDocument, origin = ''): string {
   const psi = data.psi;
   const psiAddr = String(psi?.address ?? '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).join(', ');
   const company = psi?.name
-    ? `<div class="company"><div class="cn">${esc(psi.name)}</div><div class="ca">${psiAddr ? `${esc(psiAddr)}<br>` : ''}${psi.phone ? `Tél. <b>${esc(psi.phone)}</b>` : ''}</div></div>`
+    ? `<div class="company"><div class="cn">${esc(psi.name)}</div><div class="ca">${psiAddr ? `${esc(psiAddr)}<br>` : ''}${psi.phone ? `${esc(t.phoneLabel ?? 'Tél.')} <b>${esc(psi.phone)}</b>` : ''}</div></div>`
     : '<div class="company"></div>';
   const qr = isBl && t.showQr && data.showQr !== false && d.qrSvg
     ? `<div class="qrbox"><div>Scannez à la réception<br>pour confirmer la livraison</div>${d.qrSvg}</div>` : '';
@@ -164,7 +174,8 @@ export function renderDocumentBody(d: RenderableDocument, origin = ''): string {
     const cls = c.id === 'designation' ? 'designation' : c.id === 'amount' ? 'amount' : c.id === 'unitPrice' ? 'num' : c.id === 'observation' ? 'observation' : '';
     return `<td class="${cls}">${c.id === 'designation' || c.id === 'observation' ? multi(v) : esc(v)}</td>`;
   }).join('')}</tr>`).join('');
-  const table = `<table class="lines"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  const priced = cols.some((c) => c.id === 'amount');
+  const table = `<table class="lines${priced ? ' priced' : ''}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 
   let totals = '';
   if (t.totals.enabled) {
@@ -200,7 +211,7 @@ export function renderDocumentBody(d: RenderableDocument, origin = ''): string {
   const sign = t.signatures.enabled
     ? `<div class="sign"><span>${esc(t.signatures.leftLabel)}</span><span>${esc(t.signatures.rightLabel)}</span></div>` : '';
 
-  const footerLines = data.psiFooter?.length ? data.psiFooter : t.footer.lines;
+  const footerLines = fillFooter(data.psiFooter?.length ? data.psiFooter : t.footer.lines, data.psi?.phone);
   const footer = t.footer.enabled && footerLines.length
     ? `<div class="footer ${isBl ? 'plain' : ''}">${footerLines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>` : '';
 

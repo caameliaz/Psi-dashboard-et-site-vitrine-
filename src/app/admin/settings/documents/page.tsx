@@ -108,7 +108,7 @@ export default function DocumentSettingsPage() {
         <div className="flex flex-col gap-4 max-w-4xl">
           <Card title="Infos PSI (cadre Entreprise / Fournisseur)">
             <div className="grid md:grid-cols-2 gap-3">
-              {([['name', 'Raison sociale'], ['addressHeader', 'Adresse (ligne 1)'], ['city', 'Ville (ligne 2)'], ['phone', 'Téléphone'], ['rc', 'RC'], ['nif', 'NIF'], ['nis', 'NIS'], ['rib', 'RIB']] as const).map(([k, l]) => (
+              {([['name', 'Raison sociale'], ['addressHeader', 'Adresse (ligne 1)'], ['city', 'Ville (ligne 2)'], ['phone', 'Téléphone'], ['rc', 'RC'], ['nif', 'NIF'], ['nis', 'NIS'], ['ai', 'AI (article d\'imposition)'], ['rib', 'RIB']] as const).map(([k, l]) => (
                 <label key={k} className="block"><span className={labelCls}>{l}</span><input className={inputCls} value={settings.psi[k]} onChange={(e) => setPsi(k, e.target.value)} /></label>
               ))}
             </div>

@@ -17,7 +17,7 @@ export default async function SharedDocumentPage({ params }: { params: Promise<{
       <main className="min-h-screen bg-[#F2F4F7] flex items-center justify-center p-5">
         <div className="rounded-2xl border border-[#E0E0E0] bg-white p-6 text-center max-w-sm">
           <p className="text-[16px] font-bold text-[#263238]">Lien introuvable</p>
-          <p className="text-[13px] text-[#4D4D4D] mt-2">Ce lien n&apos;est plus valide. Contactez-nous au 0770 16 90 60 ou contact@psi.dz.</p>
+          <p className="text-[13px] text-[#4D4D4D] mt-2">Ce lien n&apos;est plus valide. Contactez-nous au 0770 15 06 56 ou contact@psi.dz.</p>
         </div>
       </main>
     );
