@@ -16,7 +16,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
       <Shell>
         <div className="rounded-2xl border border-[#E0E0E0] bg-white p-6 text-center">
           <p className="text-[16px] font-bold text-[#263238]">Lien introuvable</p>
-          <p className="text-[13px] text-[#4D4D4D] mt-2">Ce QR code n&apos;est plus valide. Contactez-nous au 0770 16 90 60 ou contact@psi.dz.</p>
+          <p className="text-[13px] text-[#4D4D4D] mt-2">Ce QR code n&apos;est plus valide. Contactez-nous au 0770 15 06 56 ou contact@psi.dz.</p>
         </div>
       </Shell>
     );
@@ -88,7 +88,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <img src="/logo-psi-transparent.png" alt="PSI — Paper Solutions Industry" className="h-16 w-auto" />
         </div>
         {children}
-        <p className="text-center text-[11px] text-[#8A9BB5]">Paper Solutions Industry · Centre des affaires El Qods, Chéraga, Alger · 0770 16 90 60 · contact@psi.dz</p>
+        <p className="text-center text-[11px] text-[#8A9BB5]">Paper Solutions Industry · Centre des affaires El Qods, Chéraga, Alger · 0770 15 06 56 · contact@psi.dz</p>
       </div>
     </div>
   );

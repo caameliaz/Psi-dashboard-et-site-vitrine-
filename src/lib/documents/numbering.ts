@@ -141,6 +141,41 @@ export async function suggestBlNumber(year: number, src: { invoiceNumber?: strin
   return { seq, suffix: null as string | null, number: formatDocumentNumber(f.BL, seq, year), bis: false, withInvoice: false };
 }
 
+/**
+ * Vérifie un numéro saisi à la main : existe-t-il déjà (même type) ? Si oui, propose la première variante « bis » libre
+ * (« BL-F 023 bis/2026 », puis « bis 2 »…). `excludeId` = le document qu'on est en train de modifier (son propre numéro ne compte pas).
+ */
+export async function checkNumber(type: DocumentKind, number: string, excludeId?: string | null, formats?: NumberFormats) {
+  const f = formats ?? (await getNumberFormats());
+  const num = number.trim();
+  if (!num) return { exists: false, bisNumber: null as string | null };
+  const taken = async (n: string) => {
+    const hit = await prisma.document.findUnique({ where: { type_number: { type, number: n } }, select: { id: true } });
+    return !!hit && hit.id !== excludeId;
+  };
+  if (!(await taken(num))) return { exists: false, bisNumber: null as string | null };
+
+  // Format qui a produit ce numéro (un BL peut être « avec facture » ou non), pour reconstruire « 023 bis », « 023 bis 2 »…
+  const formats2 = type === 'BL' ? [f.BL_FACTURE, f.BL] : [f[type]];
+  for (const fmt of formats2) {
+    const p = parseDocumentNumber(fmt, num);
+    if (!p || p.year == null || !fmt.includes('{suffix}')) continue;
+    for (const suffix of suffixCandidates()) {
+      if (suffix === null) continue;
+      const cand = formatDocumentNumber(fmt, p.seq, p.year, suffix);
+      if (!(await taken(cand))) return { exists: true, bisNumber: cand };
+    }
+  }
+  // Format sans emplacement « bis » : on le colle à la fin du numéro.
+  const base = num.replace(/\s+bis(\s+\d+)?$/i, '');
+  for (const suffix of suffixCandidates()) {
+    if (suffix === null) continue;
+    const cand = `${base} ${suffix}`;
+    if (!(await taken(cand))) return { exists: true, bisNumber: cand };
+  }
+  return { exists: true, bisNumber: null as string | null };
+}
+
 /** Numéro de facture proposé quand on facture un ou plusieurs BL : celui du (premier) BL « avec facture » s'il est libre, sinon le suivant libre. */
 export async function suggestInvoiceNumberFromBls(year: number, bls: { seq: number | null; withInvoice: boolean }[], formats?: NumberFormats) {
   const f = formats ?? (await getNumberFormats());

@@ -44,7 +44,7 @@ export async function getAllTemplates(): Promise<Record<DocumentKind, DocumentTe
 // ── Parties ──────────────────────────────────────────────────────────────────
 function psiParty(s: DocumentSettingsData): DocParty {
   const p = s.psi;
-  return { name: p.name, address: [p.addressHeader, p.city].filter(Boolean).join('\n'), phone: p.phone, rc: p.rc, nif: p.nif, nis: p.nis, rib: p.rib };
+  return { name: p.name, address: [p.addressHeader, p.city].filter(Boolean).join('\n'), phone: p.phone, rc: p.rc, nif: p.nif, nis: p.nis, ai: p.ai, rib: p.rib };
 }
 
 const FISCAL = ['rc', 'nif', 'nis', 'ai'] as const;
@@ -153,6 +153,9 @@ export interface Draft {
   warnings: string[];
   template: DocumentTemplateConfig;
   settings: DocumentSettingsData;
+  // BL d'une commande / d'un devis AVEC TVA (premier BL) : numéro de facture lié, modifiable par un admin (vente ancienne déjà facturée).
+  // Rien n'est réservé tant que le BL n'est pas créé. `reserved` = ce numéro est déjà celui de la commande.
+  invoicePrompt: { number: string; reserved: boolean } | null;
 }
 
 export async function prepareDraft(input: { kind: DocumentKind; orderId?: string | null; quoteId?: string | null; blIds?: string[] }): Promise<Draft> {
@@ -170,6 +173,7 @@ export async function prepareDraft(input: { kind: DocumentKind; orderId?: string
   let clientRow: any = null;
   let blIds: string[] = [];
   let suggested: { number: string; bis?: boolean };
+  let invoicePrompt: Draft['invoicePrompt'] = null;
 
   if (kind === 'FACTURE') {
     const ids = [...new Set(input.blIds ?? [])];
@@ -199,17 +203,23 @@ export async function prepareDraft(input: { kind: DocumentKind; orderId?: string
       lines, vatRate: settings.vatRate, paymentMethod: payment,
       blNumbers: bls.map((b) => b.number), totals: computeTotals(lines, settings.vatRate, payment, settings.stampDuty),
     };
-    suggested = await suggestInvoiceNumberFromBls(year, bls.map((b) => ({ seq: b.seq, withInvoice: b.withInvoice })), formats);
+    // L'année du numéro est celle du BL « avec facture » (une vente de 2025 garde « F 012/2025 »), pas l'année en cours.
+    const blYear = bls.find((b) => b.withInvoice && b.seq)?.year ?? year;
+    suggested = await suggestInvoiceNumberFromBls(blYear, bls.map((b) => ({ seq: b.seq, withInvoice: b.withInvoice })), formats);
   } else {
-    let src = await loadSource(orderId, quoteId);
+    const src = await loadSource(orderId, quoteId);
     if (!src) throw new DocError('Commande ou devis introuvable.', 404);
-    // Commande / devis AVEC TVA sans numéro de facture (créés avant la réservation automatique) : on lui en réserve un maintenant,
-    // pour que le BL puisse porter ce numéro (BL-F).
-    if (kind === 'BL' && src.row.vatEnabled && !src.row.invoiceNumber) {
-      await syncInvoiceNumber(src.kind, src.row.id);
-      src = (await loadSource(orderId, quoteId)) ?? src;
-    }
     const row = src.row;
+    // Commande / devis AVEC TVA : le BL porte le numéro de la facture (BL-F). S'il n'y en a pas encore, on propose le prochain
+    // SANS le réserver (il l'est à la création du BL) ; un admin peut le remplacer par celui d'une facture déjà existante.
+    let invNumber: string | null = row.invoiceNumber ?? null;
+    if (kind === 'BL' && row.vatEnabled && row.status !== 'ANNULE') {
+      if (!invNumber) invNumber = (await suggestNumber('FACTURE', year, formats)).number;
+      const already = await prisma.document.count({ where: { type: 'BL', ...(src.kind === 'order' ? { orderId: row.id } : { quoteId: row.id }) } });
+      if (already === 0) invoicePrompt = { number: invNumber, reserved: !!row.invoiceNumber };
+    } else {
+      invNumber = null;
+    }
     if (src.kind === 'order') quoteId = null; else orderId = null;
     clientId = row.clientId ?? null;
     clientRow = row.client ?? null;
@@ -230,7 +240,7 @@ export async function prepareDraft(input: { kind: DocumentKind; orderId?: string
       totals: computeTotals(lines, settings.vatRate, payment, settings.stampDuty),
     };
     if (kind === 'BL') {
-      const s = await suggestBlNumber(year, { invoiceNumber: row.invoiceNumber, vatEnabled: !!row.vatEnabled }, formats);
+      const s = await suggestBlNumber(year, { invoiceNumber: invNumber, vatEnabled: !!invNumber }, formats);
       suggested = s;
       if (s.bis) warnings.push('Cette facture a déjà un BL : numéro « bis » proposé (les BL seront regroupés dans la même facture).');
     } else {
@@ -239,7 +249,7 @@ export async function prepareDraft(input: { kind: DocumentKind; orderId?: string
   }
 
   const missingFiscal = kind === 'BL' ? [] : FISCAL.filter((k) => !String((data.client as any)[k] ?? '').trim());
-  return { kind, data, suggestedNumber: suggested.number, bis: !!suggested.bis, orderId, quoteId, clientId, blIds, missingFiscal, warnings, template, settings };
+  return { kind, data, suggestedNumber: suggested.number, bis: !!suggested.bis, orderId, quoteId, clientId, blIds, missingFiscal, warnings, template, settings, invoicePrompt };
 }
 
 // ── Émission ─────────────────────────────────────────────────────────────────
@@ -285,7 +295,24 @@ export interface IssueInput {
   quoteId?: string | null;
   clientId?: string | null;
   blIds?: string[];
+  invoiceNumber?: string; // BL d'une commande avec TVA : numéro de facture de la vente (admin) — remplace celui de la commande
   userId: string;
+}
+
+/**
+ * BL d'une commande / d'un devis avec TVA : la vente prend le numéro de facture saisi (vente ancienne déjà facturée — son numéro
+ * précédemment réservé est libéré), ou à défaut en reçoit un maintenant (réservation à la création du BL, plus à l'ouverture).
+ */
+async function linkInvoiceNumberForBl(input: IssueInput) {
+  const rk: RequestKind | null = input.orderId ? 'order' : input.quoteId ? 'quote' : null;
+  if (!rk) return;
+  const rid = (input.orderId ?? input.quoteId) as string;
+  const sel = { vatEnabled: true, invoiceNumber: true, status: true } as const;
+  const row = rk === 'order' ? await prisma.order.findUnique({ where: { id: rid }, select: sel }) : await prisma.quote.findUnique({ where: { id: rid }, select: sel });
+  if (!row?.vatEnabled || row.status === 'ANNULE') return;
+  const typed = String(input.invoiceNumber ?? '').trim();
+  if (typed && typed !== row.invoiceNumber) await attachIssuedInvoiceNumber(rk, rid, typed);
+  else if (!row.invoiceNumber) await syncInvoiceNumber(rk, rid);
 }
 
 export async function issueDocument(input: IssueInput) {
@@ -323,6 +350,7 @@ export async function issueDocument(input: IssueInput) {
     if (kind === 'FACTURE') await tx.document.updateMany({ where: { id: { in: blIds } }, data: { invoiceId: doc.id } });
     return doc;
   });
+  if (kind === 'BL') await linkInvoiceNumberForBl(input).catch((e) => console.error('[documents] numéro de facture de la vente non reporté', e));
   // Un BL « avec facture » suit le compteur des factures (déjà avancé à la réservation) : il ne touche pas au compteur des BL.
   if (parsed && !withInvoice) await bumpCounter(kind, parsed.year ?? year, parsed.seq).catch(console.error);
 

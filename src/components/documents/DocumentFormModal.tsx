@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { computeTotals, fmtMoney, lineAmount } from '@/lib/documents/calc';
 import { api, DOC_NAMES } from '@/lib/documents/client';
@@ -41,6 +41,13 @@ export function DocumentFormModal(props: Props) {
   const [created, setCreated] = useState<{ id: string; number: string } | null>(null);
   const [qr, setQr] = useState('');
 
+  // BL d'une vente avec TVA : numéro de facture lié (modifiable par un admin : vente ancienne déjà facturée)
+  const [invPrompt, setInvPrompt] = useState<{ number: string; reserved: boolean } | null>(null);
+  const [invNumber, setInvNumber] = useState('');
+  const [invNote, setInvNote] = useState<{ text: string; warn: boolean } | null>(null);
+  const [oldSale, setOldSale] = useState(false);
+  const draftRef = useRef<{ number: string; date: string; invoice: string } | null>(null);
+
   const kind: DocumentKind = meta?.kind ?? (props.mode === 'create' ? props.kind : 'BL');
 
   // Chargement : brouillon (création) ou document existant + réglages (modification)
@@ -53,6 +60,7 @@ export function DocumentFormModal(props: Props) {
           if (!alive) return;
           setMeta({ kind: d.kind, orderId: d.orderId, quoteId: d.quoteId, clientId: d.clientId, blIds: d.blIds, warnings: d.warnings, missingFiscal: d.missingFiscal, bis: d.bis });
           setTemplate(d.template); setSettings(d.settings); setNumber(d.suggestedNumber); setData(d.data);
+          if (d.invoicePrompt) { draftRef.current = { number: d.suggestedNumber, date: d.data.date, invoice: d.invoicePrompt.number }; setInvPrompt(d.invoicePrompt); setInvNumber(d.invoicePrompt.number); }
           if (d.missingFiscal.length > 0 && d.clientId) setFiscalStep(true);
         } else {
           const [r, s] = await Promise.all([api(`/api/documents/${props.id}`), api('/api/documents/settings')]);
@@ -78,6 +86,46 @@ export function DocumentFormModal(props: Props) {
     return () => { alive = false; };
   }, [kind, data?.receiptToken]);
 
+  // Numéro de facture modifié → le numéro du BL suit (BL-F + même numéro, « bis » s'il y a déjà un BL)
+  useEffect(() => {
+    const draft = draftRef.current;
+    const inv = invNumber.trim();
+    if (!invPrompt || !draft || !isAdmin || !inv) return;
+    if (inv === draft.invoice) { setNumber(draft.number); setInvNote(null); return; }
+    let alive = true;
+    const t = setTimeout(() => {
+      const qs = new URLSearchParams({ invoiceNumber: inv });
+      if (meta?.orderId) qs.set('orderId', meta.orderId);
+      if (meta?.quoteId) qs.set('quoteId', meta.quoteId);
+      api<{ number: string; withInvoice: boolean; takenBy: string | null }>(`/api/documents/bl-number?${qs}`)
+        .then((r) => {
+          if (!alive) return;
+          setNumber(r.number);
+          setInvNote(r.takenBy
+            ? { text: `Ce numéro de facture est déjà utilisé par ${r.takenBy}.`, warn: true }
+            : !r.withInvoice ? { text: 'Ce numéro n\'a pas le format automatique des factures : le BL prend un numéro de BL sans facture.', warn: true } : null);
+        })
+        .catch(() => { if (alive) setInvNote(null); });
+    }, 400);
+    return () => { alive = false; clearTimeout(t); };
+  }, [invNumber, invPrompt, isAdmin, meta]);
+
+  // Numéro saisi à la main : on vérifie (après une courte pause) qu'il n'est pas déjà pris, et on propose la variante « bis » libre.
+  const [clash, setClash] = useState<{ exists: boolean; bisNumber: string | null } | null>(null);
+  const editId = props.mode === 'edit' ? props.id : '';
+  useEffect(() => {
+    if (!meta || !number.trim()) { setClash(null); return; }
+    let alive = true;
+    const t = setTimeout(() => {
+      const qs = new URLSearchParams({ kind, number: number.trim() });
+      if (editId) qs.set('excludeId', editId);
+      api<{ exists: boolean; bisNumber: string | null }>(`/api/documents/check-number?${qs}`)
+        .then((r) => { if (alive) setClash(r); })
+        .catch(() => { if (alive) setClash(null); });
+    }, 350);
+    return () => { alive = false; clearTimeout(t); };
+  }, [number, kind, editId, meta]);
+
   const set = (patch: Partial<DocumentData>) => setData((d) => (d ? { ...d, ...patch } : d));
   const setClient = (patch: Partial<DocParty>) => setData((d) => (d ? { ...d, client: { ...d.client, ...patch } } : d));
   const setLine = (i: number, patch: Partial<DocLine>) => setData((d) => (d ? { ...d, lines: d.lines.map((l, k) => (k === i ? { ...l, ...patch } : l)) } : d));
@@ -98,6 +146,7 @@ export function DocumentFormModal(props: Props) {
           method: 'POST',
           body: JSON.stringify({
             kind, number, data, customFields: custom, orderId: meta.orderId, quoteId: meta.quoteId, clientId: meta.clientId, blIds: meta.blIds,
+            invoiceNumber: invPrompt && isAdmin ? invNumber.trim() || undefined : undefined,
             saveClient: kind !== 'BL' && saveClient && meta.clientId ? { rc: data.client.rc, nif: data.client.nif, nis: data.client.nis, ai: data.client.ai } : undefined,
           }),
         });
@@ -191,7 +240,7 @@ export function DocumentFormModal(props: Props) {
           <div className="flex gap-2">
             <button type="button" onClick={() => setShowPreview((v) => !v)} className={ghostBtn}>{showPreview ? 'Masquer l’aperçu' : 'Aperçu'}</button>
             <button type="button" onClick={onClose} className={ghostBtn}>Annuler</button>
-            <button type="button" onClick={submit} disabled={busy} className={greenBtn} style={{ background: '#4CAF4F' }}>
+            <button type="button" onClick={submit} disabled={busy || !!clash?.exists} className={greenBtn} style={{ background: '#4CAF4F' }}>
               {busy ? 'Enregistrement…' : mode === 'edit' ? 'Enregistrer les modifications' : `Créer ${kind === 'BL' ? 'le' : 'la'} ${DOC_NAMES[kind].toLowerCase()}`}
             </button>
           </div>
@@ -203,10 +252,39 @@ export function DocumentFormModal(props: Props) {
           {meta.warnings.map((w) => <p key={w} className="rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3 py-2 text-[12px] text-[#9A3412]">⚠ {w}</p>)}
           {mode === 'edit' && <p className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2 text-[12px] text-[#1E40AF]">Modification d&apos;un document déjà émis (réservée aux admins) : chaque changement est noté dans l&apos;historique.</p>}
 
+          {/* BL d'une vente avec TVA : numéro de facture lié */}
+          {invPrompt && isAdmin && (
+            <section className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3 flex flex-col gap-2">
+              <div className="grid md:grid-cols-[minmax(0,260px)_1fr] gap-3 items-end">
+                <label className="block"><span className={labelCls}>N° de facture de cette vente</span>
+                  <input className={`${inputCls} font-bold`} value={invNumber} onChange={(e) => setInvNumber(e.target.value)} /></label>
+                <label className="flex items-center gap-2 text-[12px] font-semibold text-[#1E40AF] pb-2 cursor-pointer">
+                  <input type="checkbox" className="accent-[#4CAF4F] w-4 h-4" checked={oldSale}
+                    onChange={(e) => { setOldSale(e.target.checked); const d = draftRef.current; if (d) set({ date: e.target.checked ? (data.orderDate || d.date) : d.date }); }} />
+                  Vente ancienne : dater le BL de la commande
+                </label>
+              </div>
+              <p className="text-[11px] text-[#1E40AF]">
+                {invPrompt.reserved ? 'Numéro déjà attribué à cette vente.' : 'Numéro proposé (il ne sera attribué qu\'à la création du BL).'}{' '}
+                Si la vente a déjà une facture (ancienne vente), saisis son numéro : le BL le reprend et l&apos;ancien numéro est libéré.
+              </p>
+              {invNote && <p className={`text-[11px] font-semibold ${invNote.warn ? 'text-[#9A3412]' : 'text-[#166534]'}`}>⚠ {invNote.text}</p>}
+            </section>
+          )}
+
           {/* En-tête */}
           <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <label className="block col-span-2 md:col-span-1"><span className={labelCls}>Numéro</span>
-              <input className={`${inputCls} font-bold`} value={number} onChange={(e) => setNumber(e.target.value)} /></label>
+              <input className={`${inputCls} font-bold ${clash?.exists ? '!border-[#F59E0B]' : ''}`} value={number} onChange={(e) => setNumber(e.target.value)} />
+              {clash?.exists && (
+                <span className="mt-1 block rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-2.5 py-1.5 text-[11px] text-[#9A3412]">
+                  ⚠ Ce numéro existe déjà.{' '}
+                  {clash.bisNumber
+                    ? <>Numéroter <b>« {clash.bisNumber} »</b> (bis) ? <button type="button" className="ml-1 font-bold underline" onClick={() => setNumber(clash.bisNumber as string)}>Oui, utiliser ce numéro</button></>
+                    : 'Choisis un autre numéro.'}
+                </span>
+              )}
+            </label>
             <label className="block"><span className={labelCls}>Date</span>
               <input type="date" className={inputCls} value={isoDay(data.date)} onChange={(e) => e.target.value && set({ date: fromDay(e.target.value) })} /></label>
             {kind === 'FACTURE' && hasHeader('dueDate') && (

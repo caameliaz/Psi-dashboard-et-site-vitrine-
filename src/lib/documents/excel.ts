@@ -2,7 +2,7 @@
 // Isomorphe : le navigateur l'utilise pour « Télécharger Excel », le serveur pour la pièce jointe du mail.
 import { utils, write, type WorkBook, type CellObject } from 'xlsx-js-style';
 import { montantEnLettres } from './amount-in-words';
-import { fmtDate, fmtMoney } from './calc';
+import { fmtDate, fmtMoney, footerLines } from './calc';
 import { cellValue } from './render';
 import type { DocParty, RenderableDocument, TemplateField } from './types';
 
@@ -16,7 +16,7 @@ function partyRows(title: string, fields: TemplateField[], p: DocParty): Row[] {
   const rows: Row[] = [[title, p.name]];
   for (const f of fields) {
     if (f.id === 'name' || !f.enabled) continue;
-    const v = get(f.id);
+    const v = f.custom ? (f.defaultValue ?? '') : get(f.id);
     if (String(v).trim()) rows.push([f.label, String(v).replace(/\r?\n/g, ' ')]);
   }
   return rows;
@@ -114,7 +114,7 @@ export function buildDocumentWorkbook(d: RenderableDocument): WorkBook {
   if (t.signatures.enabled) { push([]); const r = push([t.signatures.leftLabel, ...Array(nCols - 2).fill(null), t.signatures.rightLabel]); styles.push({ r, c: 0, s: { font: { underline: true } } }); }
   if (t.footer.enabled) {
     push([]);
-    for (const l of (data.psiFooter?.length ? data.psiFooter : t.footer.lines)) {
+    for (const l of footerLines(data.psiFooter?.length ? data.psiFooter : t.footer.lines, data.psi?.phone)) {
       const r = push([l]);
       merges.push({ s: { r, c: 0 }, e: { r, c: nCols - 1 } });
       styles.push({ r, c: 0, s: { font: { italic: true, sz: 8 }, alignment: { horizontal: 'center' } } });

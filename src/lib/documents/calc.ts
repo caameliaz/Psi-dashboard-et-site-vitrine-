@@ -34,15 +34,44 @@ export function computeTotals(lines: Pick<DocLine, 'quantity' | 'unitPrice'>[], 
 export const lineAmount = (l: Pick<DocLine, 'quantity' | 'unitPrice'>) => round2((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0));
 
 // ── Fusion « enregistré + défauts » (les nouveaux champs ajoutés plus tard au modèle d'origine ne cassent rien) ──
+// Ancien numéro de PSI (remplacé en déc. 2026) : un réglage encore enregistré avec lui prend le nouveau.
+const OLD_PSI_PHONE = /^(\+?213|0)770169060$/;
+
 export function mergeSettings(saved: unknown): DocumentSettingsData {
   const s = (saved ?? {}) as Partial<DocumentSettingsData>;
+  const psi = { ...DEFAULT_SETTINGS.psi, ...(s.psi ?? {}) };
+  if (OLD_PSI_PHONE.test(String(psi.phone ?? '').replace(/[\s.-]/g, ''))) psi.phone = DEFAULT_SETTINGS.psi.phone;
   return {
     ...DEFAULT_SETTINGS,
     ...s,
-    psi: { ...DEFAULT_SETTINGS.psi, ...(s.psi ?? {}) },
+    psi,
     stampDuty: { ...DEFAULT_SETTINGS.stampDuty, ...(s.stampDuty ?? {}), tiers: s.stampDuty?.tiers?.length ? s.stampDuty.tiers : DEFAULT_SETTINGS.stampDuty.tiers },
     numberFormats: { ...DEFAULT_SETTINGS.numberFormats, ...(s.numberFormats ?? {}) },
   };
+}
+
+// Cadre enregistré + champs standard apparus depuis (ex. « AI » côté entreprise), insérés à leur place d'origine.
+function mergeParty(d: DocumentTemplateConfig['partyA'], s?: Partial<DocumentTemplateConfig['partyA']>): DocumentTemplateConfig['partyA'] {
+  const merged = { ...d, ...(s ?? {}) };
+  if (!s?.fields) return merged;
+  const fields = [...s.fields];
+  d.fields.forEach((df, i) => {
+    if (fields.some((f) => f.id === df.id)) return;
+    const prev = i > 0 ? fields.findIndex((f) => f.id === d.fields[i - 1].id) : -1;
+    fields.splice(prev >= 0 ? prev + 1 : fields.length, 0, df);
+  });
+  return { ...merged, fields };
+}
+
+/** Pied de page enregistré avec un numéro écrit en dur (« Tel: +213… ») → « Tel: {tel} », rempli depuis les réglages. */
+function migrateFooter(footer: DocumentTemplateConfig['footer']): DocumentTemplateConfig['footer'] {
+  const lines = (footer.lines ?? []).map((l) => String(l).replace(/(T[ée]l(?:[ée]phone)?\.?\s*:?\s*)\+?\d[\d\s.]{7,}\d/i, '$1{tel}'));
+  return { ...footer, lines };
+}
+
+/** Lignes du pied de page à imprimer, {tel} remplacé par le téléphone de PSI. */
+export function footerLines(lines: string[], phone: string | undefined): string[] {
+  return lines.map((l) => l.replace(/\{tel\}/gi, phone ?? ''));
 }
 
 export function mergeTemplate(type: DocumentKind, saved: unknown): DocumentTemplateConfig {
@@ -51,15 +80,15 @@ export function mergeTemplate(type: DocumentKind, saved: unknown): DocumentTempl
   return {
     ...d,
     ...s,
-    partyA: { ...d.partyA, ...(s.partyA ?? {}) },
-    partyB: { ...d.partyB, ...(s.partyB ?? {}) },
+    partyA: mergeParty(d.partyA, s.partyA),
+    partyB: mergeParty(d.partyB, s.partyB),
     orderLine: { ...d.orderLine, ...(s.orderLine ?? {}) },
     totals: { ...d.totals, ...(s.totals ?? {}) },
     amountInWords: { ...d.amountInWords, ...(s.amountInWords ?? {}) },
     deliveryInfo: { ...d.deliveryInfo, ...(s.deliveryInfo ?? {}) },
     signatures: { ...d.signatures, ...(s.signatures ?? {}) },
     notes: { ...d.notes, ...(s.notes ?? {}) },
-    footer: { ...d.footer, ...(s.footer ?? {}) },
+    footer: migrateFooter({ ...d.footer, ...(s.footer ?? {}) }),
     headerFields: s.headerFields ?? d.headerFields,
     columns: s.columns ?? d.columns,
     customFields: s.customFields ?? d.customFields,

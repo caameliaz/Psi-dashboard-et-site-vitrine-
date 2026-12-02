@@ -86,6 +86,7 @@ export function TemplateEditor({ type, template, settings, qr, onChange }: { typ
       <div className="flex flex-col gap-3 min-w-0">
         <Card title="Titre et logo">
           <label className="block"><span className={labelCls}>Titre du document</span><input className={inputCls} value={template.title} onChange={(e) => set({ title: e.target.value })} /></label>
+          <label className="block"><span className={labelCls}>Libellé du téléphone dans l&apos;en-tête (à côté du logo)</span><input className={inputCls} value={template.phoneLabel ?? 'Tél.'} onChange={(e) => set({ phoneLabel: e.target.value })} /></label>
           <div className="flex flex-wrap gap-5">
             <Toggle checked={template.showLogo} onChange={(v) => set({ showLogo: v })} label="Logo PSI" />
             {isBl && <Toggle checked={template.showQr} onChange={(v) => set({ showQr: v })} label="QR code de réception (désactivable aussi à chaque création)" />}
@@ -99,8 +100,8 @@ export function TemplateEditor({ type, template, settings, qr, onChange }: { typ
         <Card title="Cadre de gauche">
           <Toggle checked={template.partyA.enabled} onChange={(v) => set({ partyA: { ...template.partyA, enabled: v } })} label="Afficher ce cadre" />
           <label className="block"><span className={labelCls}>Titre du cadre</span><input className={inputCls} value={template.partyA.title} onChange={(e) => set({ partyA: { ...template.partyA, title: e.target.value } })} /></label>
-          <FieldList nameIsTitle fields={template.partyA.fields} onChange={(f) => set({ partyA: { ...template.partyA, fields: f } })} />
-          <p className="text-[11px] text-[#8A9BB5]">Les valeurs viennent de « Infos PSI » (onglet Réglages généraux).</p>
+          <FieldList nameIsTitle allowAdd allowDefault fields={template.partyA.fields} onChange={(f) => set({ partyA: { ...template.partyA, fields: f } })} />
+          <p className="text-[11px] text-[#8A9BB5]">Les valeurs viennent de « Infos PSI » (onglet Réglages généraux). Une ligne ajoutée avec « + Ajouter un champ » prend la valeur saisie à droite du libellé.</p>
         </Card>
 
         <Card title="Cadre de droite (client)">
@@ -164,7 +165,7 @@ export function TemplateEditor({ type, template, settings, qr, onChange }: { typ
           <textarea rows={3} className={inputCls} value={template.notes.text} placeholder="ex. Marchandise voyageant aux risques et périls du client." onChange={(e) => set({ notes: { ...template.notes, text: e.target.value } })} />
         </Card>
 
-        <Card title="Pied de page — mentions légales" hint="Une ligne par ligne imprimée. Modifiable par les admins.">
+        <Card title="Pied de page — mentions légales" hint="Une ligne par ligne imprimée. {tel} est remplacé par le téléphone des Réglages généraux.">
           <Toggle checked={template.footer.enabled} onChange={(v) => set({ footer: { ...template.footer, enabled: v } })} label="Afficher le pied de page" />
           <textarea rows={4} className={inputCls} value={template.footer.lines.join('\n')} onChange={(e) => set({ footer: { ...template.footer, lines: e.target.value.split('\n') } })} />
         </Card>

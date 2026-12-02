@@ -23,6 +23,7 @@ export interface DocumentTemplateConfig {
   title: string; // « BON DE LIVRAISON », « FACTURE », « FACTURE PROFORMA »
   showLogo: boolean;
   showQr: boolean; // QR « Valider la réception » (BL) — décochable aussi à chaque impression
+  phoneLabel?: string; // libellé du téléphone dans l'en-tête société (défaut « Tél. »)
   headerFields: TemplateField[]; // bloc à droite du titre : N°, date, échéance, mode de règlement…
   partyA: { enabled: boolean; title: string; fields: TemplateField[] }; // Fournisseur / Entreprise
   partyB: { enabled: boolean; title: string; fields: TemplateField[] }; // Client
@@ -46,6 +47,7 @@ export interface PsiInfo {
   rc: string;
   nif: string;
   nis: string;
+  ai: string; // article d'imposition
   rib: string;
 }
 

@@ -61,6 +61,7 @@ export async function POST(request: NextRequest) {
     const doc = await issueDocument({
       kind: body.kind, number: body.number, data: body.data, customFields: body.customFields,
       orderId: body.orderId ?? null, quoteId: body.quoteId ?? null, clientId: body.clientId ?? null, blIds: body.blIds, userId: guard.user!.id,
+      invoiceNumber: guard.user!.isAdmin && typeof body.invoiceNumber === 'string' ? body.invoiceNumber : undefined,
     });
     return NextResponse.json({ id: doc.id, number: doc.number, type: doc.type, shareToken: doc.shareToken }, { status: 201 });
   } catch (e) {
