@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { renderDocumentHtml } from '@/lib/documents/render';
-import { findByShareToken, qrForDocument, toRenderable } from '@/lib/documents/service';
+import { currentPsiPhone, findByShareToken, qrForDocument, toRenderable } from '@/lib/documents/service';
 import { DocumentViewer } from './DocumentViewer';
 
 // Page PUBLIQUE ouverte depuis le lien du mail : le document (BL, facture ou proforma) à consulter, imprimer / enregistrer en PDF
@@ -23,6 +23,6 @@ export default async function SharedDocumentPage({ params }: { params: Promise<{
     );
   }
 
-  const doc = toRenderable(row, await qrForDocument(row));
+  const doc = toRenderable(row, await qrForDocument(row), await currentPsiPhone());
   return <DocumentViewer html={renderDocumentHtml(doc, { title: doc.number })} token={token} number={doc.number} />;
 }

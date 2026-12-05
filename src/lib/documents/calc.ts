@@ -36,9 +36,23 @@ export const lineAmount = (l: Pick<DocLine, 'quantity' | 'unitPrice'>) => round2
 // ── Fusion « enregistré + défauts » (les nouveaux champs ajoutés plus tard au modèle d'origine ne cassent rien) ──
 // Ancien numéro de PSI (remplacé en déc. 2026) : un réglage encore enregistré avec lui prend le nouveau.
 const OLD_PSI_PHONE = /^(\+?213|0)770169060$/;
+// Le même ancien numéro écrit n'importe comment dans un texte (« 0770169060 », « 0770 16 90 60 », « +213 770 169 060 »…).
+const OLD_PSI_PHONE_IN_TEXT = /(?<!\d)(?:\+?213[\s.-]?(?:\(0\)[\s.-]?)?|0)7[\s.-]?7[\s.-]?0[\s.-]?1[\s.-]?6[\s.-]?9[\s.-]?0[\s.-]?6[\s.-]?0(?!\d)/g;
+
+/**
+ * Remplace l'ancien numéro de PSI par le nouveau (celui des réglages si on le donne) dans tout un objet : réglages,
+ * modèle, document déjà émis. Un document garde une copie figée du cadre « Entreprise » (lue aussi par l'en-tête),
+ * du pied de page et des champs ajoutés : sans ça, les documents émis avant le changement affichaient l'ancien numéro.
+ */
+export function replaceOldPsiPhone<T>(value: T, phone: string = DEFAULT_SETTINGS.psi.phone): T {
+  if (value == null) return value;
+  const json = JSON.stringify(value);
+  const fixed = json.replace(OLD_PSI_PHONE_IN_TEXT, JSON.stringify(phone).slice(1, -1));
+  return fixed === json ? value : (JSON.parse(fixed) as T);
+}
 
 export function mergeSettings(saved: unknown): DocumentSettingsData {
-  const s = (saved ?? {}) as Partial<DocumentSettingsData>;
+  const s = replaceOldPsiPhone((saved ?? {}) as Partial<DocumentSettingsData>);
   const psi = { ...DEFAULT_SETTINGS.psi, ...(s.psi ?? {}) };
   if (OLD_PSI_PHONE.test(String(psi.phone ?? '').replace(/[\s.-]/g, ''))) psi.phone = DEFAULT_SETTINGS.psi.phone;
   return {
@@ -76,7 +90,7 @@ export function footerLines(lines: string[], phone: string | undefined): string[
 
 export function mergeTemplate(type: DocumentKind, saved: unknown): DocumentTemplateConfig {
   const d = DEFAULT_TEMPLATES[type];
-  const s = (saved ?? {}) as Partial<DocumentTemplateConfig>;
+  const s = replaceOldPsiPhone((saved ?? {}) as Partial<DocumentTemplateConfig>);
   return {
     ...d,
     ...s,

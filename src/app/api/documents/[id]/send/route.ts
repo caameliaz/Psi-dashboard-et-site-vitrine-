@@ -5,7 +5,7 @@ import { sendEmail } from '@/lib/email/send';
 import { SITE_URL } from '@/lib/receipt';
 import { guardDocs } from '@/lib/documents/guard';
 import { documentExcelBuffer, documentFileName } from '@/lib/documents/excel';
-import { DOC_LABEL, toRenderable } from '@/lib/documents/service';
+import { DOC_LABEL, currentPsiPhone, toRenderable } from '@/lib/documents/service';
 import type { DocumentData } from '@/lib/documents/types';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
 ${esc(message).replace(/\n/g, '<br>')}
 <p style="margin:18px 0"><a href="${link}" style="background:#4CAF4F;color:#fff;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:8px;display:inline-block">Ouvrir le document</a></p>
 <p style="font-size:12px;color:#777">Lien : <a href="${link}">${link}</a></p></div>`;
-    const doc = toRenderable(row);
+    const doc = toRenderable(row, undefined, await currentPsiPhone());
     const attachments = body.attachExcel === false ? undefined : [{ filename: documentFileName(doc), content: Buffer.from(documentExcelBuffer(doc)) }];
     const res = await sendEmail({ to, subject, html, text: `${message}\n\n${link}`, attachments });
     if (!res.success) return NextResponse.json({ error: `Envoi impossible : ${res.error}` }, { status: 502 });
