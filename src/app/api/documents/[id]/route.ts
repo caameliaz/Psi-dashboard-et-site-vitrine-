@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { guardDocs } from '@/lib/documents/guard';
-import { DocError, deleteDocument, qrForDocument, toRenderable, updateDocument } from '@/lib/documents/service';
+import { DocError, currentPsiPhone, deleteDocument, qrForDocument, toRenderable, updateDocument } from '@/lib/documents/service';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -14,7 +14,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   if (guard.error) return guard.error;
   const qr = await qrForDocument(row);
   return NextResponse.json({
-    doc: toRenderable(row, qr),
+    doc: toRenderable(row, qr, await currentPsiPhone()),
     meta: { id: row.id, type: row.type, number: row.number, year: row.year, clientId: row.clientId, orderId: row.orderId, quoteId: row.quoteId, shareToken: row.shareToken, invoice: row.invoice, bls: row.bls, createdAt: row.createdAt, updatedAt: row.updatedAt },
   });
 }

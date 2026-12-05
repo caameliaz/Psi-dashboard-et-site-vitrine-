@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { createAudit } from '@/lib/audit';
 import { SITE_URL } from '@/lib/receipt';
 import { qrSvg, receiptUrl } from '@/lib/label-print';
-import { computeTotals, fmtMoney, mergeSettings, mergeTemplate, round2 } from './calc';
+import { computeTotals, fmtMoney, mergeSettings, mergeTemplate, replaceOldPsiPhone, round2 } from './calc';
 import { DEFAULT_DESIGNATION } from './defaults';
 import { bumpCounter, formatDocumentNumber, getNumberFormats, parseDocumentNumber, suggestBlNumber, suggestInvoiceNumberFromBls, suggestNumber } from './numbering';
 import { attachIssuedInvoiceNumber, syncInvoiceNumber, type RequestKind } from './reservation';
@@ -30,6 +30,10 @@ export class DocError extends Error {
 export async function getSettings(): Promise<DocumentSettingsData> {
   const row = await prisma.documentSettings.findUnique({ where: { id: 'default' } });
   return mergeSettings(row?.data);
+}
+/** Téléphone actuel de PSI (pour remplacer l'ancien numéro figé dans les documents déjà émis, cf. toRenderable). */
+export async function currentPsiPhone(): Promise<string> {
+  return (await getSettings()).psi.phone;
 }
 export async function getTemplate(type: DocumentKind): Promise<DocumentTemplateConfig> {
   const row = await prisma.documentTemplate.findUnique({ where: { type } });
@@ -460,13 +464,16 @@ export async function deleteDocument(id: string, userId: string) {
 }
 
 // ── Rendu d'un document enregistré ───────────────────────────────────────────
-export function toRenderable(row: { type: DocumentKind | string; number: string; data: unknown; templateSnapshot: unknown; customFields: unknown }, qr?: string): RenderableDocument {
+/** `phone` = téléphone actuel de PSI (Réglages → Documents), mis à la place de l'ancien numéro figé dans le document. */
+export function toRenderable(row: { type: DocumentKind | string; number: string; data: unknown; templateSnapshot: unknown; customFields: unknown }, qr?: string, phone?: string): RenderableDocument {
   const type = row.type as DocumentKind;
   return {
     type, number: row.number,
     template: mergeTemplate(type, row.templateSnapshot),
-    data: row.data as unknown as DocumentData,
-    customFields: (row.customFields ?? {}) as Record<string, string>,
+    // Documents émis avant le changement de numéro de PSI : l'ancien numéro figé dedans (en-tête, cadre Entreprise,
+    // pied de page) est remplacé — affichage, PDF, Excel, mail, lien client ; à la prochaine modification il est enregistré corrigé.
+    data: replaceOldPsiPhone(row.data as unknown as DocumentData, phone),
+    customFields: replaceOldPsiPhone((row.customFields ?? {}) as Record<string, string>, phone),
     qrSvg: qr,
   };
 }
