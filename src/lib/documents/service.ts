@@ -35,6 +35,11 @@ export async function getSettings(): Promise<DocumentSettingsData> {
 export async function currentPsiPhone(): Promise<string> {
   return (await getSettings()).psi.phone;
 }
+/** Téléphone et cachet actuels de PSI, pour les rendus qui affichent le document (écran, PDF, lien client). */
+export async function currentPsi(): Promise<{ phone: string; stamp?: string }> {
+  const s = await getSettings();
+  return { phone: s.psi.phone, stamp: s.stamp };
+}
 export async function getTemplate(type: DocumentKind): Promise<DocumentTemplateConfig> {
   const row = await prisma.documentTemplate.findUnique({ where: { type } });
   return mergeTemplate(type, row?.config);
@@ -252,6 +257,11 @@ export async function prepareDraft(input: { kind: DocumentKind; orderId?: string
     }
   }
 
+  data.showStamp = !!template.showStamp && !!settings.stamp;
+  // Choix proposés à la création (tous modifiables) : facture / proforma avec « 57/40 » dans la laize, sans colonne « Métrage ».
+  data.showMetrage = kind !== 'BL';
+  data.columns = template.columns.filter((c) => c.enabled && (kind === 'BL' || c.id !== 'metrage')).map((c) => c.id);
+
   const missingFiscal = kind === 'BL' ? [] : FISCAL.filter((k) => !String((data.client as any)[k] ?? '').trim());
   return { kind, data, suggestedNumber: suggested.number, bis: !!suggested.bis, orderId, quoteId, clientId, blIds, missingFiscal, warnings, template, settings, invoicePrompt };
 }
@@ -283,6 +293,10 @@ async function normalizeData(raw: any, settings: DocumentSettingsData): Promise<
     orderRef: str(raw?.orderRef), orderDate: str(raw?.orderDate), lines, vatRate, paymentMethod,
     dueDate: str(raw?.dueDate), validity: str(raw?.validity), deliveryDate: str(raw?.deliveryDate), deliveryPlace: str(raw?.deliveryPlace),
     showQr: raw?.showQr === undefined ? undefined : !!raw.showQr, receiptToken: str(raw?.receiptToken),
+    showStamp: raw?.showStamp ? true : undefined,
+    showMetrage: raw?.showMetrage === undefined ? undefined : !!raw.showMetrage,
+    columns: Array.isArray(raw?.columns) ? raw.columns.map(String) : undefined,
+    hidden: Array.isArray(raw?.hidden) && raw.hidden.length ? raw.hidden.map(String) : undefined,
     blNumbers: Array.isArray(raw?.blNumbers) ? raw.blNumbers.map(String) : undefined,
     headerExtra: raw?.headerExtra && typeof raw.headerExtra === 'object' ? Object.fromEntries(Object.entries(raw.headerExtra).map(([k, v]) => [k, String(v ?? '')])) : undefined,
     notes: str(raw?.notes),
@@ -380,7 +394,7 @@ export async function issueDocument(input: IssueInput) {
 // ── Modification (admins) avec historique ────────────────────────────────────
 const FIELD_LABELS: Record<string, string> = {
   date: 'date', client: 'client', orderRef: 'commande', orderDate: 'date de commande', lines: 'lignes', vatRate: 'TVA', paymentMethod: 'mode de règlement',
-  dueDate: 'échéance', validity: 'validité', deliveryDate: 'date de livraison', deliveryPlace: 'lieu de livraison', showQr: 'QR', notes: 'notes', headerExtra: 'champs ajoutés',
+  dueDate: 'échéance', validity: 'validité', deliveryDate: 'date de livraison', deliveryPlace: 'lieu de livraison', showQr: 'QR', showStamp: 'cachet', showMetrage: 'métrage', columns: 'colonnes', hidden: 'blocs affichés', notes: 'notes', headerExtra: 'champs ajoutés',
 };
 
 // JSON.stringify indépendant de l'ordre des clés (la base JSONB ne le conserve pas) : sert à repérer ce qui a VRAIMENT changé.
@@ -465,7 +479,7 @@ export async function deleteDocument(id: string, userId: string) {
 
 // ── Rendu d'un document enregistré ───────────────────────────────────────────
 /** `phone` = téléphone actuel de PSI (Réglages → Documents), mis à la place de l'ancien numéro figé dans le document. */
-export function toRenderable(row: { type: DocumentKind | string; number: string; data: unknown; templateSnapshot: unknown; customFields: unknown }, qr?: string, phone?: string): RenderableDocument {
+export function toRenderable(row: { type: DocumentKind | string; number: string; data: unknown; templateSnapshot: unknown; customFields: unknown }, qr?: string, phone?: string, stamp?: string): RenderableDocument {
   const type = row.type as DocumentKind;
   return {
     type, number: row.number,
@@ -475,6 +489,7 @@ export function toRenderable(row: { type: DocumentKind | string; number: string;
     data: replaceOldPsiPhone(row.data as unknown as DocumentData, phone),
     customFields: replaceOldPsiPhone((row.customFields ?? {}) as Record<string, string>, phone),
     qrSvg: qr,
+    stampUrl: stamp,
   };
 }
 

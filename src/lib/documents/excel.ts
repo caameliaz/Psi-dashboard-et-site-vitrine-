@@ -3,7 +3,7 @@
 import { utils, write, type WorkBook, type CellObject } from 'xlsx-js-style';
 import { montantEnLettres } from './amount-in-words';
 import { fmtDate, fmtMoney, footerLines } from './calc';
-import { cellValue } from './render';
+import { cellValue, effectiveTemplate, visibleColumns } from './render';
 import type { DocParty, RenderableDocument, TemplateField } from './types';
 
 const THIN = { style: 'thin', color: { rgb: '000000' } };
@@ -27,9 +27,9 @@ export function documentFileName(d: RenderableDocument): string {
 }
 
 export function buildDocumentWorkbook(d: RenderableDocument): WorkBook {
-  const t = d.template;
+  const t = effectiveTemplate(d);
   const { data } = d;
-  const cols = t.columns.filter((c) => c.enabled);
+  const cols = visibleColumns(d);
   const nCols = Math.max(cols.length, 4);
   const rows: Row[] = [];
   const styles: { r: number; c: number; s: CellObject['s'] }[] = [];
@@ -75,7 +75,7 @@ export function buildDocumentWorkbook(d: RenderableDocument): WorkBook {
   for (const l of data.lines) {
     const money = (c: string) => c === 'unitPrice' || c === 'amount';
     const r = push(cols.map((c) => {
-      const v = cellValue(c, l, t);
+      const v = cellValue(c, l, d, cols);
       if (c.id === 'quantity') return Number(l.quantity) || 0;
       if (money(c.id)) return Number(v.replace(/\s/g, '').replace(',', '.')) || 0;
       return v;

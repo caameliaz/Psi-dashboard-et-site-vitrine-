@@ -89,6 +89,7 @@ export function TemplateEditor({ type, template, settings, qr, onChange }: { typ
           <label className="block"><span className={labelCls}>Libellé du téléphone dans l&apos;en-tête (à côté du logo)</span><input className={inputCls} value={template.phoneLabel ?? 'Tél.'} onChange={(e) => set({ phoneLabel: e.target.value })} /></label>
           <div className="flex flex-wrap gap-5">
             <Toggle checked={template.showLogo} onChange={(v) => set({ showLogo: v })} label="Logo PSI" />
+            <Toggle checked={!!template.showStamp} onChange={(v) => set({ showStamp: v })} label="Cachet coché par défaut (modifiable à chaque création)" />
             {isBl && <Toggle checked={template.showQr} onChange={(v) => set({ showQr: v })} label="QR code de réception (désactivable aussi à chaque création)" />}
           </div>
         </Card>
@@ -116,7 +117,7 @@ export function TemplateEditor({ type, template, settings, qr, onChange }: { typ
           <input className={inputCls} value={template.orderLine.label} onChange={(e) => set({ orderLine: { ...template.orderLine, label: e.target.value } })} />
         </Card>
 
-        <Card title="Colonnes du tableau" hint="Renomme, masque, réordonne ou ajoute une colonne (sa valeur se saisit ligne par ligne à la création).">
+        <Card title="Colonnes du tableau" hint="Renomme, masque, réordonne ou ajoute une colonne (sa valeur se saisit ligne par ligne à la création). Les cases sont le choix par défaut : chaque document permet de cocher ses colonnes.">
           <ColumnList cols={template.columns} onChange={(c) => set({ columns: c })} />
         </Card>
 

@@ -42,6 +42,9 @@ export async function PUT(request: NextRequest) {
       const s = mergeSettings(body.settings);
       if (!(s.vatRate >= 0 && s.vatRate <= 100)) return NextResponse.json({ error: 'Taux de TVA invalide' }, { status: 400 });
       const tiers = s.stampDuty.tiers.map((t) => ({ from: Number(t.from) || 0, to: t.to === null || t.to === undefined || (t.to as unknown) === '' ? null : Number(t.to), rate: Number(t.rate) || 0 }));
+      if (s.stamp && !(s.stamp.length <= 700_000 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(s.stamp))) {
+        return NextResponse.json({ error: 'Image du cachet invalide ou trop lourde' }, { status: 400 });
+      }
       const data = { ...s, vatRate: Number(s.vatRate), stampDuty: { tiers, minimum: Number(s.stampDuty.minimum) || 0 } };
       await prisma.documentSettings.upsert({ where: { id: 'default' }, create: { id: 'default', data: data as unknown as Prisma.InputJsonValue, updatedById: userId }, update: { data: data as unknown as Prisma.InputJsonValue, updatedById: userId } });
       done.push('infos PSI / TVA / timbre / formats');

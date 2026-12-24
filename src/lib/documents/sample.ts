@@ -20,13 +20,13 @@ export function sampleDocument(type: DocumentKind, template: DocumentTemplateCon
     lines,
     vatRate: settings.vatRate,
     paymentMethod: settings.defaultPaymentMethod,
-    deliveryDate: '', deliveryPlace: '', showQr: true,
+    deliveryDate: '', deliveryPlace: '', showQr: true, showStamp: !!template.showStamp, showMetrage: type !== 'BL',
     totals: computeTotals(lines, settings.vatRate, settings.defaultPaymentMethod, settings.stampDuty),
   };
   return {
     type,
     number: formatDocumentNumber(settings.numberFormats[type], 23, year),
-    template, data, qrSvg,
+    template, data, qrSvg, stampUrl: settings.stamp,
     customFields: Object.fromEntries(template.customFields.map((f) => [f.id, f.defaultValue ?? 'Exemple'])),
   };
 }
