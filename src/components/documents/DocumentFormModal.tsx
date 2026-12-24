@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { computeTotals, fmtMoney, lineAmount } from '@/lib/documents/calc';
 import { api, DOC_NAMES } from '@/lib/documents/client';
-import { renderDocumentHtml } from '@/lib/documents/render';
+import { allColumns, renderDocumentHtml, sectionChoices, visibleColumns } from '@/lib/documents/render';
 import { qrSvg, receiptUrl } from '@/lib/label-print';
 import type { DocLine, DocParty, DocumentData, DocumentKind, DocumentSettingsData, DocumentTemplateConfig, RenderableDocument } from '@/lib/documents/types';
 import { DocumentActions } from './DocumentActions';
@@ -133,8 +133,8 @@ export function DocumentFormModal(props: Props) {
   const totals = useMemo(() => (data && settings ? computeTotals(data.lines, data.vatRate, data.paymentMethod, settings.stampDuty) : null), [data, settings]);
   const live: RenderableDocument | null = useMemo(() => {
     if (!data || !template || !totals) return null;
-    return { type: kind, number, template, data: { ...data, totals }, customFields: custom, qrSvg: qr || undefined };
-  }, [data, template, totals, kind, number, custom, qr]);
+    return { type: kind, number, template, data: { ...data, totals }, customFields: custom, qrSvg: qr || undefined, stampUrl: settings?.stamp };
+  }, [data, template, totals, kind, number, custom, qr, settings]);
   const previewHtml = useMemo(() => (showPreview && live ? renderDocumentHtml(live, { origin: typeof window !== 'undefined' ? window.location.origin : '' }) : ''), [showPreview, live]);
 
   const submit = async () => {
@@ -210,7 +210,12 @@ export function DocumentFormModal(props: Props) {
     );
   }
 
-  const cols = template.columns.filter((c) => c.enabled);
+  const choices = allColumns(template);
+  const printed = visibleColumns({ type: kind, number, template, data }).map((c) => c.id);
+  const fullSize = data.showMetrage ?? !printed.includes('metrage');
+  const toggleColumn = (id: string, on: boolean) => set({ columns: choices.map((c) => c.id).filter((k) => (k === id ? on : printed.includes(k))) });
+  // Dans la saisie, le métrage reste modifiable quand il s'écrit dans la « Laize » (57/40).
+  const cols = choices.filter((c) => printed.includes(c.id) || (c.id === 'metrage' && fullSize));
   const showPrice = kind !== 'BL';
   const headerCustom = template.headerFields.filter((f) => f.enabled && f.custom);
   const hasHeader = (id: string) => template.headerFields.some((f) => f.id === id && f.enabled);
@@ -271,6 +276,45 @@ export function DocumentFormModal(props: Props) {
               {invNote && <p className={`text-[11px] font-semibold ${invNote.warn ? 'text-[#9A3412]' : 'text-[#166534]'}`}>⚠ {invNote.text}</p>}
             </section>
           )}
+
+          {/* Colonnes imprimées : le choix se voit tout de suite dans l'aperçu */}
+          <section className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 flex flex-col gap-2">
+            <p className="text-[11px] font-bold text-[#0F172A] uppercase tracking-wide">Colonnes du document</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {choices.map((c) => (
+                <label key={c.id} className="flex items-center gap-2 text-[12px] font-semibold text-[#374151] cursor-pointer">
+                  <input type="checkbox" className="accent-[#4CAF4F] w-4 h-4" checked={printed.includes(c.id)} disabled={printed.length === 1 && printed[0] === c.id}
+                    onChange={(e) => toggleColumn(c.id, e.target.checked)} /> {c.label}
+                </label>
+              ))}
+            </div>
+            {printed.includes('laize') && (
+              <label className="flex items-center gap-2 text-[12px] text-[#374151] cursor-pointer">
+                <input type="checkbox" className="accent-[#4CAF4F] w-4 h-4" checked={fullSize} onChange={(e) => set({ showMetrage: e.target.checked })} /> Écrire la laize en entier (57/40 au lieu de 57)
+              </label>
+            )}
+            <p className="text-[11px] font-bold text-[#0F172A] uppercase tracking-wide mt-1">Éléments du document</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {sectionChoices(template).map((s) => (
+                <label key={s.id} className="flex items-center gap-2 text-[12px] font-semibold text-[#374151] cursor-pointer">
+                  <input type="checkbox" className="accent-[#4CAF4F] w-4 h-4" checked={!data.hidden?.includes(s.id)}
+                    onChange={(e) => set({ hidden: e.target.checked ? (data.hidden ?? []).filter((k) => k !== s.id) : [...(data.hidden ?? []), s.id] })} /> {s.label}
+                </label>
+              ))}
+              {kind === 'BL' && template.showQr && (
+                <label className="flex items-center gap-2 text-[12px] font-semibold text-[#374151] cursor-pointer">
+                  <input type="checkbox" checked={data.showQr !== false} onChange={(e) => set({ showQr: e.target.checked })} className="accent-[#4CAF4F] w-4 h-4" /> QR code de réception
+                </label>
+              )}
+              {settings.stamp && (
+                <label className="flex items-center gap-2 text-[12px] font-semibold text-[#374151] cursor-pointer">
+                  <input type="checkbox" checked={!!data.showStamp} onChange={(e) => set({ showStamp: e.target.checked })} className="accent-[#4CAF4F] w-4 h-4" /> Cachet et signature de PSI
+                </label>
+              )}
+            </div>
+            {!settings.stamp && isAdmin && <p className="text-[11px] text-[#8A9BB5]">Cachet : aucune image pour l&apos;instant (à importer dans Réglages → Documents → Réglages généraux).</p>}
+            <div><button type="button" onClick={() => setShowPreview((v) => !v)} className={ghostBtn}>{showPreview ? 'Masquer l’aperçu' : 'Voir l’aperçu'}</button></div>
+          </section>
 
           {/* En-tête */}
           <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -340,11 +384,6 @@ export function DocumentFormModal(props: Props) {
                   <label className="block"><span className={labelCls}>Date de livraison</span><input className={inputCls} value={data.deliveryDate ?? ''} placeholder="jj/mm/aaaa" onChange={(e) => set({ deliveryDate: e.target.value })} /></label>
                   <label className="block"><span className={labelCls}>Lieu de livraison</span><input className={inputCls} value={data.deliveryPlace ?? ''} onChange={(e) => set({ deliveryPlace: e.target.value })} /></label>
                 </div>
-              )}
-              {kind === 'BL' && template.showQr && (
-                <label className="flex items-center gap-2 text-[12px] text-[#374151] cursor-pointer">
-                  <input type="checkbox" checked={data.showQr !== false} onChange={(e) => set({ showQr: e.target.checked })} className="accent-[#4CAF4F]" /> QR code de réception sur le bon de livraison
-                </label>
               )}
             </div>
           </section>

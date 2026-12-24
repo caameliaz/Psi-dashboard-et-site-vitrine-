@@ -6,6 +6,7 @@ import { api, DOC_NAMES } from '@/lib/documents/client';
 import { formatDocumentNumber } from '@/lib/documents/numbering';
 import { stampDuty } from '@/lib/documents/stamp-duty';
 import { qrSvg } from '@/lib/label-print';
+import { prepareStampImage } from '@/lib/documents/stamp-image';
 import type { DocumentKind, DocumentSettingsData, DocumentTemplateConfig } from '@/lib/documents/types';
 import { TemplateEditor } from '@/components/documents/TemplateEditor';
 import { ghostBtn, greenBtn, inputCls, labelCls } from '@/components/documents/WideModal';
@@ -113,6 +114,22 @@ export default function DocumentSettingsPage() {
               ))}
             </div>
             <p className="text-[11px] text-[#8A9BB5]">Le pied de page se modifie dans chaque modèle (onglets BL / Facture / Proforma) : pense à le mettre à jour aussi si ces infos changent.</p>
+          </Card>
+
+          <Card title="Cachet et signature" hint="Photo ou scan du cachet signé, sur fond blanc (le blanc devient transparent). Il s'ajoute aux documents où la case « cachet » est cochée. Clique ensuite sur « Enregistrer les réglages ».">
+            {settings.stamp && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={settings.stamp} alt="Cachet PSI" className="self-start max-h-32 max-w-full rounded-lg border border-[#E2E8F0] p-2" />
+            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-[12px] text-[#374151]"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) run(async () => { const stamp = await prepareStampImage(file); setSettings((s) => (s ? { ...s, stamp } : s)); }, 'Image prête : enregistre les réglages');
+                }} />
+              {settings.stamp && <button type="button" className={ghostBtn} onClick={() => setSettings({ ...settings, stamp: '' })}>Retirer le cachet</button>}
+            </div>
           </Card>
 
           <Card title="Taux et valeurs par défaut">

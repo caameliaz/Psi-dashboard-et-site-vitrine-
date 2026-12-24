@@ -22,6 +22,7 @@ export interface TemplateColumn {
 export interface DocumentTemplateConfig {
   title: string; // « BON DE LIVRAISON », « FACTURE », « FACTURE PROFORMA »
   showLogo: boolean;
+  showStamp?: boolean; // cachet de PSI coché par défaut à la création (décochable à chaque document)
   showQr: boolean; // QR « Valider la réception » (BL) — décochable aussi à chaque impression
   phoneLabel?: string; // libellé du téléphone dans l'en-tête société (défaut « Tél. »)
   headerFields: TemplateField[]; // bloc à droite du titre : N°, date, échéance, mode de règlement…
@@ -57,6 +58,7 @@ export interface DocumentSettingsData {
   defaultPaymentMethod: string; // « Virement/Chèque »
   stampDuty: StampDutyConfig; // paliers du timbre (paiement en espèces)
   numberFormats: Record<DocumentKind | 'BL_FACTURE', string>; // ex. « F {seq:3}/{year} » ; BL_FACTURE = BL d'une commande avec facture
+  stamp?: string; // cachet + signature de PSI (PNG en data URL), importé dans les réglages — jamais dans public/
   defaultDesignation: string; // texte par défaut si ni le produit ni sa catégorie n'en ont
 }
 
@@ -107,6 +109,10 @@ export interface DocumentData {
   deliveryDate?: string; // BL (texte libre ou ISO)
   deliveryPlace?: string; // BL
   showQr?: boolean; // BL : QR de réception
+  showStamp?: boolean; // cachet de PSI imprimé sur ce document
+  showMetrage?: boolean; // « Laize » écrite en entier (57/40) ; absent = document émis avant ce choix : rendu d'origine
+  columns?: string[]; // colonnes cochées pour ce document ; absent = celles du modèle
+  hidden?: string[]; // blocs décochés pour ce document (voir sectionChoices dans render.ts)
   receiptToken?: string; // BL : jeton du QR (celui de la commande/devis)
   blNumbers?: string[]; // facture : BL regroupés
   headerExtra?: Record<string, string>; // valeurs des champs d'en-tête ajoutés
@@ -122,4 +128,5 @@ export interface RenderableDocument {
   data: DocumentData;
   customFields?: Record<string, string>;
   qrSvg?: string; // QR déjà généré (SVG)
+  stampUrl?: string; // cachet actuel des réglages (affiché seulement si data.showStamp)
 }

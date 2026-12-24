@@ -12,15 +12,66 @@ const multi = (s: unknown) => esc(s).replace(/\r?\n/g, '<br>');
 
 export const LOGO_PATH = '/Logo%20PSI-avectexte.jpeg';
 
-/** Valeur affichée d'une cellule du tableau. */
-export function cellValue(col: TemplateColumn, l: DocLine, template: DocumentTemplateConfig): string {
+/** Blocs du modèle qu'on peut décocher document par document (seuls ceux que le modèle affiche). */
+export function sectionChoices(t: DocumentTemplateConfig): { id: string; label: string }[] {
+  const all: [string, string, boolean][] = [
+    ['logo', 'Logo', t.showLogo],
+    ...t.headerFields.filter((f) => f.id !== 'number').map((f): [string, string, boolean] => [`header:${f.id}`, f.label.replace(/\s*:\s*$/, ''), f.enabled]),
+    ['partyA', `Cadre « ${t.partyA.title.replace(/\s*:\s*$/, '')} »`, t.partyA.enabled],
+    ['partyB', `Cadre « ${t.partyB.title.replace(/\s*:\s*$/, '')} »`, t.partyB.enabled],
+    ['orderLine', 'Ligne « Commande du »', t.orderLine.enabled],
+    ['totals', 'Totaux', t.totals.enabled],
+    ['amountInWords', 'Montant en lettres', t.amountInWords.enabled],
+    ['deliveryInfo', 'Date et lieu de livraison', t.deliveryInfo.enabled],
+    ['signatures', 'Cadres de signature', t.signatures.enabled],
+    ['footer', 'Pied de page', t.footer.enabled],
+  ];
+  return all.filter(([, , on]) => on).map(([id, label]) => ({ id, label }));
+}
+
+/** Modèle du document une fois retirés les blocs décochés. */
+export function effectiveTemplate(d: RenderableDocument): DocumentTemplateConfig {
+  const t = d.template;
+  const hidden = new Set(d.data.hidden ?? []);
+  if (!hidden.size) return t;
+  const off = <T extends { enabled: boolean }>(id: string, block: T): T => (hidden.has(id) ? { ...block, enabled: false } : block);
+  return {
+    ...t,
+    showLogo: t.showLogo && !hidden.has('logo'),
+    headerFields: t.headerFields.map((f) => off(`header:${f.id}`, f)),
+    partyA: off('partyA', t.partyA), partyB: off('partyB', t.partyB), orderLine: off('orderLine', t.orderLine),
+    totals: off('totals', t.totals), amountInWords: off('amountInWords', t.amountInWords), deliveryInfo: off('deliveryInfo', t.deliveryInfo),
+    signatures: off('signatures', t.signatures), footer: off('footer', t.footer),
+  };
+}
+
+/** Toutes les colonnes cochables sur un document : celles du modèle, plus « Métrage » s'il n'en a pas (BL). */
+export function allColumns(template: DocumentTemplateConfig): TemplateColumn[] {
+  const cols = [...template.columns];
+  if (!cols.some((c) => c.id === 'metrage')) {
+    cols.splice(cols.findIndex((c) => c.id === 'laize') + 1 || cols.length, 0, { id: 'metrage', label: 'Métrage(m)', enabled: false });
+  }
+  return cols;
+}
+
+/** Colonnes imprimées : celles cochées sur le document, sinon (ancien document) celles du modèle. */
+export function visibleColumns(d: RenderableDocument): TemplateColumn[] {
+  const chosen = d.data.columns;
+  return allColumns(d.template).filter((c) => (chosen ? chosen.includes(c.id) : c.enabled));
+}
+
+/** « 57 » + « 40 » → « 57/40 » (laize déjà saisie en entier : laissée telle quelle). */
+const fullSize = (l: DocLine) => (l.metrage && !l.laize.includes('/') ? `${l.laize}/${l.metrage}` : l.laize);
+
+/** Valeur affichée d'une cellule du tableau. `cols` = colonnes imprimées (visibleColumns). */
+export function cellValue(col: TemplateColumn, l: DocLine, d: RenderableDocument, cols: TemplateColumn[]): string {
   switch (col.id) {
     case 'ref': return l.ref;
     case 'designation': return l.designation;
     case 'laize': {
-      // Bon de livraison sans colonne « Métrage » : la laize s'écrit « 57/41 metres », comme sur le BL d'origine.
-      const hasMetrageCol = template.columns.some((c) => c.id === 'metrage' && c.enabled);
-      return !hasMetrageCol && l.metrage ? `${l.laize}/${l.metrage} metres` : l.laize;
+      if (d.data.showMetrage !== undefined) return d.data.showMetrage ? fullSize(l) : l.laize;
+      // Ancien document : rendu inchangé (« 57/41 metres » quand il n'y a pas de colonne « Métrage »).
+      return !cols.some((c) => c.id === 'metrage') && l.metrage ? `${l.laize}/${l.metrage} metres` : l.laize;
     }
     case 'metrage': return l.metrage;
     case 'quantity': return String(l.quantity ?? '');
@@ -132,6 +183,11 @@ table.lines tr.sp td{border:none;padding:0;height:0}
 .sign{display:flex;justify-content:space-between;gap:10mm;margin-top:9mm;font-size:8pt;page-break-inside:avoid}
 .sign span{flex:1;min-height:28mm;border:.25mm dashed #aab6c3;border-radius:2mm;padding:2mm 3mm;font-weight:700;color:var(--navy);font-size:8pt}
 .sign span:last-child{text-align:right}
+.sign img{display:block;margin:1mm 0 0 auto;max-width:58mm;max-height:42mm}
+.closing{display:flex;align-items:flex-start;gap:6mm;margin-top:5mm;page-break-inside:avoid}
+.closing .words{flex:1;width:auto;margin-top:3mm}
+.stamp{margin-left:auto;flex:none}
+.stamp img{display:block;max-width:54mm;max-height:42mm}
 .spacer{flex:1;min-height:6mm}
 .footer{margin-top:8mm;text-align:center;font-size:6.8pt;line-height:1.7;color:var(--muted);border-top:.25mm solid var(--line);padding:3mm 4mm 0;page-break-inside:avoid}
 .footer.plain{font-weight:600}
@@ -140,7 +196,7 @@ table.lines tr.sp td{border:none;padding:0;height:0}
 
 /** Corps HTML (sans <html>) d'un document. */
 export function renderDocumentBody(d: RenderableDocument, origin = ''): string {
-  const t = d.template;
+  const t = effectiveTemplate(d);
   const { data } = d;
   const isBl = d.type === 'BL';
 
@@ -167,10 +223,10 @@ export function renderDocumentBody(d: RenderableDocument, origin = ''): string {
 
   const orderLine = t.orderLine.enabled && data.orderDate ? `<div class="orderline">${esc(t.orderLine.label)} ${esc(fmtDate(data.orderDate))}</div>` : '';
 
-  const cols = t.columns.filter((c) => c.enabled);
+  const cols = visibleColumns(d);
   const head = cols.map((c) => `<th class="${esc(c.id)}">${esc(c.label)}</th>`).join('');
   const body = data.lines.map((l) => `<tr>${cols.map((c) => {
-    const v = cellValue(c, l, t);
+    const v = cellValue(c, l, d, cols);
     const cls = c.id === 'designation' ? 'designation' : c.id === 'amount' ? 'amount' : c.id === 'unitPrice' ? 'num' : c.id === 'observation' ? 'observation' : '';
     return `<td class="${cls}">${c.id === 'designation' || c.id === 'observation' ? multi(v) : esc(v)}</td>`;
   }).join('')}</tr>`).join('');
@@ -208,8 +264,13 @@ export function renderDocumentBody(d: RenderableDocument, origin = ''): string {
   const notesTxt = (data.notes ?? '').trim() || (t.notes.enabled ? t.notes.text : '');
   const notes = (t.notes.enabled || data.notes) && notesTxt.trim() ? `<div class="notes">${esc(notesTxt)}</div>` : '';
 
+  // Cachet de PSI : dans le cadre « Fournisseur » s'il y a des signatures (BL), sinon en bas à droite.
+  const stampImg = data.showStamp && d.stampUrl ? `<img src="${esc(d.stampUrl)}" alt="Cachet PSI">` : '';
   const sign = t.signatures.enabled
-    ? `<div class="sign"><span>${esc(t.signatures.leftLabel)}</span><span>${esc(t.signatures.rightLabel)}</span></div>` : '';
+    ? `<div class="sign"><span>${esc(t.signatures.leftLabel)}</span><span>${esc(t.signatures.rightLabel)}${stampImg}</span></div>`
+    : '';
+  // Sans cadres de signature (facture / proforma) : à droite du montant en lettres, pour tenir sur la même page.
+  const closing = stampImg && !t.signatures.enabled ? `<div class="closing">${words}<div class="stamp">${stampImg}</div></div>` : words;
 
   const footerLines = fillFooter(data.psiFooter?.length ? data.psiFooter : t.footer.lines, data.psi?.phone);
   const footer = t.footer.enabled && footerLines.length
@@ -219,7 +280,7 @@ export function renderDocumentBody(d: RenderableDocument, origin = ''): string {
   <div class="top">${logo}${company}${qr}</div>
   <div class="rule"></div>
   <div class="titlerow"><div class="title">${esc(t.title)}</div>${metaRows ? `<div class="meta"><table>${metaRows}</table></div>` : ''}</div>
-  ${parties}${orderLine}${table}${totals}${words}${info}${extras ? `<div class="extra">${extras}</div>` : ''}${notes}${sign}
+  ${parties}${orderLine}${table}${totals}${closing}${info}${extras ? `<div class="extra">${extras}</div>` : ''}${notes}${sign}
   <div class="spacer"></div>
   ${footer}
 </div>`;
