@@ -9,6 +9,7 @@ import { computeTotals, fmtMoney, mergeSettings, mergeTemplate, replaceOldPsiPho
 import { DEFAULT_DESIGNATION } from './defaults';
 import { bumpCounter, formatDocumentNumber, getNumberFormats, parseDocumentNumber, suggestBlNumber, suggestInvoiceNumberFromBls, suggestNumber } from './numbering';
 import { attachIssuedInvoiceNumber, syncInvoiceNumber, type RequestKind } from './reservation';
+import { diameterOf } from './render';
 import type { DocLine, DocParty, DocumentData, DocumentKind, DocumentSettingsData, DocumentTemplateConfig, RenderableDocument } from './types';
 
 /** Numéro imprimé → seq / année / suffixe, et « BL avec facture » (BL-F) ou non. */
@@ -92,12 +93,13 @@ function linesFromItems(items: any[], settings: DocumentSettingsData, includesVa
     const ratio = includesVat ? 1 + settings.vatRate / 100 : 1;
     const price = round2(Number(i.unitPrice ?? 0) / ratio);
     if (!p) {
-      // Référence libre (ex. « 57/69 ») : laize = 1er nombre ; métrage = valeur de la ligne, sinon 2e nombre.
+      // Référence libre (ex. « 57/69 (60 m) ») : laize = 1er nombre, diamètre = 2e ; métrage = celui de la ligne ou entre parenthèses.
       const m = String(i.description ?? '').match(/^\s*(\d+(?:[.,]\d+)?)\s*[/x×]\s*(\d+(?:[.,]\d+)?)/i);
       return {
         ref: String(i.description ?? ''), designation: designationFor(null, settings),
         laize: i.width != null ? String(i.width) : m ? m[1].replace(',', '.') : '',
-        metrage: i.metrage != null ? numStr(i.metrage) : i.length != null ? String(i.length) : m ? m[2].replace(',', '.') : '',
+        diametre: i.length != null ? String(i.length) : m ? m[2].replace(',', '.') : '',
+        metrage: i.metrage != null ? numStr(i.metrage) : String(i.description ?? '').match(/\(\s*(\d+(?:[.,]\d+)?)\s*m(?:[eè]tres?)?\s*\)/i)?.[1].replace(',', '.') ?? '',
         quantity: i.quantity ?? 0, unitPrice: price, observation: '',
       } as DocLine;
     }
@@ -105,15 +107,40 @@ function linesFromItems(items: any[], settings: DocumentSettingsData, includesVa
     const code = p.name && p.name !== `${p.width}/${p.length}` ? p.name : p.reference;
     return {
       ref: code, designation: designationFor(p, settings),
-      laize: numStr(p.width), metrage: numStr(i.metrage ?? p.metrage ?? p.length),
+      laize: numStr(p.width), diametre: numStr(p.length), metrage: numStr(i.metrage ?? p.metrage),
       quantity: i.quantity ?? 0, unitPrice: price, observation: '',
     } as DocLine;
   });
 }
 
-const sameLine = (a: DocLine, b: DocLine) => a.ref === b.ref && a.designation === b.designation && a.laize === b.laize && a.metrage === b.metrage && a.unitPrice === b.unitPrice;
+const sameLine = (a: DocLine, b: DocLine) => a.ref === b.ref && a.designation === b.designation && a.laize === b.laize && diameterOf(a) === diameterOf(b) && a.metrage === b.metrage && a.unitPrice === b.unitPrice;
 
-/** Additionne les lignes identiques de plusieurs BL (même réf, laize, métrage et prix). */
+/** BL émis avant le champ « diamètre » : repris sur la fiche produit (même réf et même laize). */
+async function withDiameters(lines: DocLine[]): Promise<DocLine[]> {
+  const refs = [...new Set(lines.filter((l) => l.diametre === undefined).map((l) => l.ref))];
+  if (!refs.length) return lines;
+  const products = await prisma.product.findMany({
+    where: { OR: [{ reference: { in: refs } }, { name: { in: refs } }] },
+    select: { reference: true, name: true, width: true, length: true, metrage: true },
+  });
+  return lines.map((l) => {
+    if (l.diametre !== undefined) return l;
+    const hits = products.filter((p) => (p.reference === l.ref || p.name === l.ref) && numStr(p.width) === l.laize);
+    const found = [...new Set(hits.map((p) => numStr(p.length)))];
+    if (found.length !== 1) return l;
+    // Sans métrage sur la fiche, ces BL avaient recopié le diamètre dans le métrage : on le vide.
+    const copied = l.metrage === found[0] && hits.every((p) => p.metrage == null);
+    return { ...l, diametre: found[0], metrage: copied ? '' : l.metrage };
+  });
+}
+
+/** Document déjà émis, relu : complète le diamètre de ses lignes (affichage ; enregistré seulement si on le modifie). */
+export async function withDocDiameters<T extends { data: unknown }>(row: T): Promise<T> {
+  const data = row.data as DocumentData;
+  return { ...row, data: { ...data, lines: await withDiameters(data.lines ?? []) } };
+}
+
+/** Additionne les lignes identiques de plusieurs BL (même réf, laize, diamètre, métrage et prix). */
 function mergeLines(all: DocLine[]): { lines: DocLine[]; priceWarnings: string[] } {
   const lines: DocLine[] = [];
   for (const l of all) {
@@ -124,7 +151,7 @@ function mergeLines(all: DocLine[]): { lines: DocLine[]; priceWarnings: string[]
   const priceWarnings: string[] = [];
   const seen = new Map<string, number>();
   for (const l of lines) {
-    const k = `${l.ref}|${l.laize}|${l.metrage}`;
+    const k = `${l.ref}|${l.laize}|${diameterOf(l)}|${l.metrage}`;
     if (seen.has(k) && seen.get(k) !== l.unitPrice) priceWarnings.push(`${l.ref || 'Une référence'} (${l.laize}/${l.metrage}) a des prix différents selon les BL : vérifie les lignes.`);
     seen.set(k, l.unitPrice);
   }
@@ -195,7 +222,7 @@ export async function prepareDraft(input: { kind: DocumentKind; orderId?: string
     if (clientIds.size > 1) throw new DocError('Les BL regroupés doivent être du même client.');
     bls.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || a.createdAt.getTime() - b.createdAt.getTime());
     const datas = bls.map((b) => b.data as unknown as DocumentData);
-    const { lines, priceWarnings } = mergeLines(datas.flatMap((d) => d.lines));
+    const { lines, priceWarnings } = mergeLines(await withDiameters(datas.flatMap((d) => d.lines)));
     warnings.push(...priceWarnings);
     const orderIds = [...new Set(bls.map((b) => b.orderId).filter(Boolean))] as string[];
     orderId = orderIds.length === 1 ? orderIds[0] : null;
@@ -258,9 +285,9 @@ export async function prepareDraft(input: { kind: DocumentKind; orderId?: string
   }
 
   data.showStamp = !!template.showStamp && !!settings.stamp;
-  // Choix proposés à la création (tous modifiables) : facture / proforma avec « 57/40 » dans la laize, sans colonne « Métrage ».
-  data.showMetrage = kind !== 'BL';
-  data.columns = template.columns.filter((c) => c.enabled && (kind === 'BL' || c.id !== 'metrage')).map((c) => c.id);
+  // Choix proposés à la création (tous modifiables) : « 57/40 » (laize/diamètre) dans la laize, sans colonne « Métrage ».
+  data.showMetrage = true;
+  data.columns = template.columns.filter((c) => c.enabled && c.id !== 'metrage').map((c) => c.id);
 
   const missingFiscal = kind === 'BL' ? [] : FISCAL.filter((k) => !String((data.client as any)[k] ?? '').trim());
   return { kind, data, suggestedNumber: suggested.number, bis: !!suggested.bis, orderId, quoteId, clientId, blIds, missingFiscal, warnings, template, settings, invoicePrompt };
@@ -269,7 +296,7 @@ export async function prepareDraft(input: { kind: DocumentKind; orderId?: string
 // ── Émission ─────────────────────────────────────────────────────────────────
 function cleanLines(lines: any[]): DocLine[] {
   return (Array.isArray(lines) ? lines : []).map((l) => ({
-    ref: String(l.ref ?? '').trim(), designation: String(l.designation ?? ''), laize: String(l.laize ?? '').trim(), metrage: String(l.metrage ?? '').trim(),
+    ref: String(l.ref ?? '').trim(), designation: String(l.designation ?? ''), laize: String(l.laize ?? '').trim(), ...(l.diametre != null ? { diametre: String(l.diametre).trim() } : {}), metrage: String(l.metrage ?? '').trim(),
     quantity: Number(l.quantity) || 0, unitPrice: round2(Number(l.unitPrice) || 0), observation: String(l.observation ?? ''),
     ...(l.custom && typeof l.custom === 'object' ? { custom: Object.fromEntries(Object.entries(l.custom).map(([k, v]) => [k, String(v ?? '')])) } : {}),
   }));
@@ -502,7 +529,8 @@ export async function qrForDocument(row: { type: string; data: unknown }): Promi
 
 export async function findByShareToken(token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
-  return prisma.document.findUnique({ where: { shareToken: token } });
+  const row = await prisma.document.findUnique({ where: { shareToken: token } });
+  return row && withDocDiameters(row);
 }
 
 export { formatDocumentNumber };

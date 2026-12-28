@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { computeTotals, fmtMoney, lineAmount } from '@/lib/documents/calc';
 import { api, DOC_NAMES } from '@/lib/documents/client';
-import { allColumns, renderDocumentHtml, sectionChoices, visibleColumns } from '@/lib/documents/render';
+import { allColumns, renderDocumentHtml, sectionChoices, visibleColumns, diameterOf } from '@/lib/documents/render';
 import { qrSvg, receiptUrl } from '@/lib/label-print';
 import type { DocLine, DocParty, DocumentData, DocumentKind, DocumentSettingsData, DocumentTemplateConfig, RenderableDocument } from '@/lib/documents/types';
 import { DocumentActions } from './DocumentActions';
@@ -214,8 +214,9 @@ export function DocumentFormModal(props: Props) {
   const printed = visibleColumns({ type: kind, number, template, data }).map((c) => c.id);
   const fullSize = data.showMetrage ?? !printed.includes('metrage');
   const toggleColumn = (id: string, on: boolean) => set({ columns: choices.map((c) => c.id).filter((k) => (k === id ? on : printed.includes(k))) });
-  // Dans la saisie, le métrage reste modifiable quand il s'écrit dans la « Laize » (57/40).
-  const cols = choices.filter((c) => printed.includes(c.id) || (c.id === 'metrage' && fullSize));
+  // Dans la saisie, le diamètre reste modifiable quand il s'écrit dans la « Laize » (57/40).
+  const cols = choices.filter((c) => printed.includes(c.id))
+    .flatMap((c) => (c.id === 'laize' && fullSize ? [c, { id: 'diametre', label: 'Diamètre(mm)', enabled: false }] : [c]));
   const showPrice = kind !== 'BL';
   const headerCustom = template.headerFields.filter((f) => f.enabled && f.custom);
   const hasHeader = (id: string) => template.headerFields.some((f) => f.id === id && f.enabled);
@@ -225,6 +226,7 @@ export function DocumentFormModal(props: Props) {
       case 'ref': return <input className={`${cls} w-[88px]`} value={l.ref} onChange={(e) => setLine(i, { ref: e.target.value })} />;
       case 'designation': return <textarea rows={3} className={`${cls} min-w-[220px]`} value={l.designation} onChange={(e) => setLine(i, { designation: e.target.value })} />;
       case 'laize': return <input className={`${cls} w-[64px] text-center`} value={l.laize} onChange={(e) => setLine(i, { laize: e.target.value })} />;
+      case 'diametre': return <input className={`${cls} w-[64px] text-center`} value={diameterOf(l)} onChange={(e) => setLine(i, { diametre: e.target.value })} />;
       case 'metrage': return <input className={`${cls} w-[64px] text-center`} value={l.metrage} onChange={(e) => setLine(i, { metrage: e.target.value })} />;
       case 'quantity': return <input type="number" min={0} className={`${cls} w-[84px] text-center`} value={l.quantity || ''} onChange={(e) => setLine(i, { quantity: Number(e.target.value) || 0 })} />;
       case 'unitPrice': return <input type="number" min={0} step="0.01" className={`${cls} w-[96px] text-right`} value={l.unitPrice || ''} onChange={(e) => setLine(i, { unitPrice: Number(e.target.value) || 0 })} />;
@@ -290,7 +292,7 @@ export function DocumentFormModal(props: Props) {
             </div>
             {printed.includes('laize') && (
               <label className="flex items-center gap-2 text-[12px] text-[#374151] cursor-pointer">
-                <input type="checkbox" className="accent-[#4CAF4F] w-4 h-4" checked={fullSize} onChange={(e) => set({ showMetrage: e.target.checked })} /> Écrire la laize en entier (57/40 au lieu de 57)
+                <input type="checkbox" className="accent-[#4CAF4F] w-4 h-4" checked={fullSize} onChange={(e) => set({ showMetrage: e.target.checked })} /> Écrire la laize en entier (laize/diamètre : 57/40 au lieu de 57)
               </label>
             )}
             <p className="text-[11px] font-bold text-[#0F172A] uppercase tracking-wide mt-1">Éléments du document</p>

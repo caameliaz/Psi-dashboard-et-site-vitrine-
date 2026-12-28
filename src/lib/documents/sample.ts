@@ -7,8 +7,8 @@ export function sampleDocument(type: DocumentKind, template: DocumentTemplateCon
   const p = settings.psi;
   const year = new Date().getFullYear();
   const lines: DocLine[] = [
-    { ref: 'PT-07', designation: settings.defaultDesignation, laize: '57', metrage: '60', quantity: 3200, unitPrice: 93.3, observation: '100 Cartons de 30 rouleaux' },
-    { ref: 'PT-04', designation: settings.defaultDesignation, laize: '80', metrage: '80', quantity: 500, unitPrice: 120, observation: '' },
+    { ref: 'PT-07', designation: settings.defaultDesignation, laize: '57', diametre: '40', metrage: '20', quantity: 3200, unitPrice: 93.3, observation: '100 Cartons de 30 rouleaux' },
+    { ref: 'PT-04', designation: settings.defaultDesignation, laize: '80', diametre: '80', metrage: '80', quantity: 500, unitPrice: 120, observation: '' },
   ];
   const data: DocumentData = {
     date: new Date().toISOString(),
@@ -20,7 +20,7 @@ export function sampleDocument(type: DocumentKind, template: DocumentTemplateCon
     lines,
     vatRate: settings.vatRate,
     paymentMethod: settings.defaultPaymentMethod,
-    deliveryDate: '', deliveryPlace: '', showQr: true, showStamp: !!template.showStamp, showMetrage: type !== 'BL',
+    deliveryDate: '', deliveryPlace: '', showQr: true, showStamp: !!template.showStamp, showMetrage: true,
     totals: computeTotals(lines, settings.vatRate, settings.defaultPaymentMethod, settings.stampDuty),
   };
   return {
