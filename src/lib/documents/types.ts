@@ -68,6 +68,7 @@ export interface DocLine {
   ref: string; // « PT-07 »
   designation: string; // texte multi-lignes
   laize: string; // mm
+  diametre?: string; // mm — complète la laize (« 57/40 ») ; absent = document émis avant ce champ
   metrage: string; // m
   quantity: number;
   unitPrice: number; // HT, 2 décimales (jamais affiché sur un BL sans colonne prix)
@@ -110,7 +111,7 @@ export interface DocumentData {
   deliveryPlace?: string; // BL
   showQr?: boolean; // BL : QR de réception
   showStamp?: boolean; // cachet de PSI imprimé sur ce document
-  showMetrage?: boolean; // « Laize » écrite en entier (57/40) ; absent = document émis avant ce choix : rendu d'origine
+  showMetrage?: boolean; // « Laize » écrite en entier (laize/diamètre : 57/40) ; absent = document émis avant ce choix : en entier s'il n'y a pas de colonne « Métrage »
   columns?: string[]; // colonnes cochées pour ce document ; absent = celles du modèle
   hidden?: string[]; // blocs décochés pour ce document (voir sectionChoices dans render.ts)
   receiptToken?: string; // BL : jeton du QR (celui de la commande/devis)

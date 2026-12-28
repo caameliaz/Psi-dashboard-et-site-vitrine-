@@ -60,8 +60,15 @@ export function visibleColumns(d: RenderableDocument): TemplateColumn[] {
   return allColumns(d.template).filter((c) => (chosen ? chosen.includes(c.id) : c.enabled));
 }
 
-/** « 57 » + « 40 » → « 57/40 » (laize déjà saisie en entier : laissée telle quelle). */
-const fullSize = (l: DocLine) => (l.metrage && !l.laize.includes('/') ? `${l.laize}/${l.metrage}` : l.laize);
+/** Diamètre d'une ligne ; sur un document émis avant ce champ, lu dans la référence (« 57/40 »). Jamais le métrage. */
+export function diameterOf(l: DocLine): string {
+  if (l.diametre !== undefined) return l.diametre;
+  const m = l.ref.match(/^\s*(\d+(?:[.,]\d+)?)\s*[/x×]\s*(\d+(?:[.,]\d+)?)/i);
+  return m && m[1].replace(',', '.') === l.laize ? m[2].replace(',', '.') : '';
+}
+
+/** « 57 » + diamètre « 40 » → « 57/40 » (laize déjà saisie en entier : laissée telle quelle). */
+const fullSize = (l: DocLine) => (diameterOf(l) && !l.laize.includes('/') ? `${l.laize}/${diameterOf(l)}` : l.laize);
 
 /** Valeur affichée d'une cellule du tableau. `cols` = colonnes imprimées (visibleColumns). */
 export function cellValue(col: TemplateColumn, l: DocLine, d: RenderableDocument, cols: TemplateColumn[]): string {
@@ -70,8 +77,8 @@ export function cellValue(col: TemplateColumn, l: DocLine, d: RenderableDocument
     case 'designation': return l.designation;
     case 'laize': {
       if (d.data.showMetrage !== undefined) return d.data.showMetrage ? fullSize(l) : l.laize;
-      // Ancien document : rendu inchangé (« 57/41 metres » quand il n'y a pas de colonne « Métrage »).
-      return !cols.some((c) => c.id === 'metrage') && l.metrage ? `${l.laize}/${l.metrage} metres` : l.laize;
+      // Ancien document (avant la case) : laize/diamètre quand il n'y a pas de colonne « Métrage ».
+      return cols.some((c) => c.id === 'metrage') ? l.laize : fullSize(l);
     }
     case 'metrage': return l.metrage;
     case 'quantity': return String(l.quantity ?? '');
