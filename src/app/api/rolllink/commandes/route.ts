@@ -112,9 +112,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('[POST /api/rolllink/commandes] ERROR:', error);
-    return NextResponse.json({
-      error: 'Échec du traitement de la commande',
-      detail: error?.message ?? String(error),
-    }, { status: 500 });
+    return NextResponse.json({ error: 'Échec du traitement de la commande' }, { status: 500 });
   }
 }

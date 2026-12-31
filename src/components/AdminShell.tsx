@@ -7,6 +7,7 @@ import { TopBar } from '@/components/ui/TopBar';
 import { DesktopOnly } from '@/components/DesktopOnly';
 import { notifBell } from '@/lib/notif-bell-store';
 import { PageViewTracker } from '@/components/PageViewTracker';
+import { SignalerButton } from '@/components/SignalerButton';
 import { pushSupported, iosNeedsInstall, isPushEnabled, enablePush, disablePush } from '@/lib/push-client';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -175,6 +176,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               className="object-contain -mt-1"
             />
             <div className="flex items-center">
+              <SignalerButton className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-[#F2F4F7] transition-colors" />
               <MobilePushButton />
               <MobileBellButton />
               <MobileProfileButton />
@@ -183,6 +185,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
           {/* Cloche notifications flottante — DESKTOP, visible sur TOUTES les pages (haut à droite) */}
           <DesktopBellButton />
+          <SignalerButton className="hidden md:flex fixed top-3 right-16 z-50 w-10 h-10 items-center justify-center rounded-full bg-white border border-[#E4EBF5] shadow-md hover:bg-[#F8FAFC] transition-colors" />
 
           {/* pt/pr en plus sur desktop pour réserver la place de la cloche flottante */}
           <main className={`flex-1 min-w-0 ${isQuickOrder ? 'p-0 md:p-8 md:pt-14' : 'p-4 md:p-8 md:pt-14'}`}>

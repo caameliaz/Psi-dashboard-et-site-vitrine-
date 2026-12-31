@@ -305,10 +305,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(trusted ? order : { ok: true, ref: order.ref }, { status: 201 });
   } catch (error: any) {
     console.error('[POST /api/orders] ERROR:', error);
-    return NextResponse.json({
-      error: 'Failed to create order',
-      detail: error?.message ?? String(error),
-      code: error?.code,
-    }, { status: 500 });
+    // Le détail technique reste dans les journaux : jamais renvoyé au navigateur.
+    return NextResponse.json({ error: 'Une erreur est survenue. Merci de réessayer.' }, { status: 500 });
   }
 }
