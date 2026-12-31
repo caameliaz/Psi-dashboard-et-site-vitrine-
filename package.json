@@ -26,7 +26,7 @@
     "next-auth": "^5.0.0-beta.31",
     "nodemailer": "^11.4.1",
     "pg": "^8.22.0",
-    "prisma": "^6.19.3",
+    "prisma": "^8.0.2",
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
