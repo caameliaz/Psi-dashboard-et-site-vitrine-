@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requirePermission } from '@/lib/permissions';
+import { canManageUser, requirePermission } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { createAudit, OWNER_ONLY_ACTIONS } from '@/lib/audit';
@@ -25,10 +25,13 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     // ou modifier ses PROPRES droits (rôle, permissions, statut). Un non-admin ayant « gerer_utilisateurs »
     // ne peut accorder que des permissions qu'il possède lui-même.
     if (session.user.role !== 'ADMIN') {
-      const cible = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+      const cible = await prisma.user.findUnique({ where: { id }, select: { role: true, permissions: true } });
       if (!cible) return NextResponse.json({ error: 'Utilisateur introuvable' }, { status: 404 });
       if (cible.role === 'ADMIN' || body.role === 'ADMIN') {
         return NextResponse.json({ error: 'Seul un administrateur peut modifier un compte administrateur.' }, { status: 403 });
+      }
+      if (id !== session.user.id && !canManageUser(session.user, cible)) {
+        return NextResponse.json({ error: 'Ce compte a plus de droits que le vôtre : seul un administrateur peut le modifier.' }, { status: 403 });
       }
       if (id === session.user.id && (body.role !== undefined || body.permissions !== undefined || body.active !== undefined || body.customRoleId !== undefined)) {
         return NextResponse.json({ error: 'Vous ne pouvez pas modifier vos propres droits.' }, { status: 403 });
@@ -84,6 +87,8 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
       // Réinitialiser le mot de passe efface la demande "mot de passe oublié"
       data.resetRequested = false;
       data.resetRequestedAt = null;
+      data.resetTokenHash = null;
+      data.resetTokenExpires = null;
     }
 
     const user = await prisma.user.update({

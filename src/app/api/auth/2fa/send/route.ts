@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { randomInt } from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { rateLimit } from '@/lib/rate-limit';
-import { isBlocked, recordFail } from '@/lib/login-guard';
+import { takeAttempt } from '@/lib/login-guard';
 import { sendEmail } from '@/lib/email/send';
 import { logoAttachment } from '@/emails/shared';
 import { renderTwoFactorCodeEmail } from '@/emails/twoFactorCodeTemplate';
@@ -23,22 +23,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Identifiant ou mot de passe incorrect.' }, { status: 400 });
     }
 
-    if (isBlocked('login', clean)) {
+    const attempt = await takeAttempt('login', clean);
+    if (!attempt) {
       return NextResponse.json({ error: 'Trop de tentatives. Réessayez dans 15 minutes.' }, { status: 429 });
     }
 
     // Insensible à la casse (cf. auth.ts) : l'adresse enregistrée peut contenir des majuscules
     const user = await prisma.user.findFirst({ where: { email: { equals: clean, mode: 'insensitive' } } });
     if (!user || !user.active) {
-      recordFail('login', clean);
       return NextResponse.json({ error: 'Identifiant ou mot de passe incorrect.' }, { status: 401 });
     }
 
     const passwordMatch = await bcrypt.compare(String(password), user.password);
     if (!passwordMatch) {
-      recordFail('login', clean);
       return NextResponse.json({ error: 'Identifiant ou mot de passe incorrect.' }, { status: 401 });
     }
+
+    await attempt.release(); // mot de passe juste : cet essai ne compte pas
 
     // Compte exempté (temporairement) du code par email : mot de passe seul.
     // Le client enchaîne directement sur signIn, qui refait la vérification.

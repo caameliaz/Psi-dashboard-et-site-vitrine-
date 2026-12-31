@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { requirePermission } from '@/lib/permissions';
+import { canManageUser, requirePermission } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
 import { createAudit } from '@/lib/audit';
 import { genPassword } from '@/lib/gen-password';
@@ -23,12 +23,13 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
   try {
     const user = await prisma.user.findUnique({
       where: { id },
-      select: { id: true, name: true, email: true, role: true, customRole: { select: { name: true } } },
+      select: { id: true, name: true, email: true, role: true, permissions: true, customRole: { select: { name: true } } },
     });
     if (!user || !user.email) return NextResponse.json({ error: 'Utilisateur ou adresse e-mail introuvable' }, { status: 404 });
     // Anti-escalade (comme PATCH /api/users/[id]) : seul un ADMIN touche au mot de passe d'un compte administrateur
-    if (session.user.role !== 'ADMIN' && user.role === 'ADMIN') {
-      return NextResponse.json({ error: 'Seul un administrateur peut modifier un compte administrateur.' }, { status: 403 });
+    // La réponse contient le nouveau mot de passe : interdit aussi sur un compte qui a plus de droits que soi.
+    if (!canManageUser(session.user, user)) {
+      return NextResponse.json({ error: 'Ce compte a plus de droits que le vôtre : seul un administrateur peut le modifier.' }, { status: 403 });
     }
 
     const password = genPassword();
@@ -38,6 +39,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
         password: await bcrypt.hash(password, 10),
         resetRequested: false,
         resetRequestedAt: null,
+        resetTokenHash: null, resetTokenExpires: null,
         // un éventuel code de connexion en cours devient caduc
         twoFactorCode: null, twoFactorExpires: null, twoFactorAttempts: 0,
       },

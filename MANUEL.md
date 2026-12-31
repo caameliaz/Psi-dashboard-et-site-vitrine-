@@ -15,7 +15,7 @@
 > puis utiliser « Renvoyer le code ».
 
 **Mot de passe oublié ?** Cliquer sur le lien en bas de la page de connexion :
-un nouveau mot de passe est envoyé immédiatement par email.
+un lien est envoyé par email (valable 30 minutes) pour choisir un nouveau mot de passe.
 
 **Changer son mot de passe :** menu *Profil* → *Changer le mot de passe*.
 

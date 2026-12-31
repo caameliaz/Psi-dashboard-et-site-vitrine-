@@ -11,6 +11,7 @@ import { AdminSelect } from './AdminSelect';
 import { RefSelect } from './RefSelect';
 import { toWhatsAppNumber } from '@/lib/validation';
 import { orderToDetail, quoteToDetail } from '@/lib/request-detail';
+import { escapeDeep, escapeHtml } from '@/lib/escape-html';
 
 // Hook pour bloquer le scroll du body quand le panneau est ouvert
 function useLockBodyScroll() {
@@ -256,7 +257,9 @@ async function exportExcel(item: RequestDetail) {
 }
 
 // ── Export PDF (impression propre N&B + logo) ───────────────────────────────
-async function printDoc(item: RequestDetail) {
+async function printDoc(source: RequestDetail) {
+  // Ce document est écrit en HTML dans une fenêtre qui partage la session admin : tout est échappé d'abord.
+  const item = escapeDeep(source);
   // Utilise items structurés si disponibles, sinon parse la string produits
   const lignesData: { designation: string; categorie: string; quantite: number; pu: number }[] =
     item.items && item.items.length > 0
@@ -405,6 +408,7 @@ export function TemplatePopover({ item, mode, recipientEmail, onClose }: {
   const [preview, setPreview] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const { isAdmin } = useRole();
 
   // Template intégré "Confirmation détaillée" (type facture) — toujours dispo,
   // adapté commande vs devis. En tête de liste.
@@ -444,6 +448,13 @@ export function TemplatePopover({ item, mode, recipientEmail, onClose }: {
 
     // Mail : envoi direct côté serveur avec l'adresse de l'entreprise comme expéditeur
     const to = recipientEmail || item.email || '';
+    // L'envoi depuis l'adresse de l'entreprise est réservé aux admins (cf. /api/send-email) :
+    // les autres comptes envoient depuis leur propre messagerie.
+    if (!isAdmin) {
+      window.location.href = `mailto:${to}?subject=${encodeURIComponent(`${item.type} ${item.ref} — PSI`)}&body=${encodeURIComponent(preview)}`;
+      onClose();
+      return;
+    }
     setSending(true);
     setError('');
     try {
@@ -454,7 +465,7 @@ export function TemplatePopover({ item, mode, recipientEmail, onClose }: {
           to,
           subject: `${item.type} ${item.ref} — PSI`,
           text: preview,
-          html: preview.replace(/\n/g, '<br/>'),
+          html: escapeHtml(preview).replace(/\n/g, '<br/>'),
         }),
       });
       const data = await res.json().catch(() => ({}));

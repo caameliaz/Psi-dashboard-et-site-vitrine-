@@ -1,4 +1,5 @@
 import { styleBandRow, styleHeaderRow, styleDataRows, styleSectionTitle, styleTotalHighlight } from '@/lib/xlsx-style';
+import { escapeDeep } from '@/lib/escape-html';
 
 // Données de fiche client à exporter (sous-ensemble de ClientRecord)
 export interface ClientExportData {
@@ -114,7 +115,8 @@ export async function exportClientExcel(c: ClientExportData) {
 }
 
 // ── Export PDF (fenêtre d'impression, même charte que les commandes) ─────────
-export async function printClientDoc(c: ClientExportData) {
+export async function printClientDoc(source: ClientExportData) {
+  const c = escapeDeep(source); // HTML écrit à la main dans une fenêtre qui partage la session admin
   let logoHtml = '<div style="font-size:20px;font-weight:800;letter-spacing:-0.5px">PSI</div><div style="font-size:10px;color:#666">Paper Solutions Industry</div>';
   try {
     const resp = await fetch('/Logo PSI-avectexte.jpeg');

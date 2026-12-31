@@ -56,7 +56,7 @@ export async function PATCH(request: NextRequest) {
       const ok = await bcrypt.compare(body.currentPassword, user.password);
       if (!ok) return NextResponse.json({ error: 'Mot de passe actuel incorrect' }, { status: 400 });
 
-      await prisma.user.update({ where: { id: userId }, data: { password: await bcrypt.hash(body.newPassword, 10) } });
+      await prisma.user.update({ where: { id: userId }, data: { password: await bcrypt.hash(body.newPassword, 10), resetTokenHash: null, resetTokenExpires: null } });
       // Remet à zéro le compte des réinitialisations « Mot de passe oublié » (cf. GET ci-dessus)
       await prisma.auditLog
         .create({ data: { userId, action: PASSWORD_CHANGED_ACTION, entity: 'UTILISATEUR', entityId: userId } })

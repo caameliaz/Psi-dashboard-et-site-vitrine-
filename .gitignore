@@ -59,3 +59,22 @@ AGENTS.md
 
 # Sauvegardes locales du stock (données de l entreprise)
 SAUVEGARDE-*.json
+
+# cachet et signature : ne jamais publier
+Cachet*.pdf
+Cachet*.jpg
+Apercu documents PSI/
+
+# documents contenant des clés ou des comptes : gardés en local, jamais publiés
+Liaison.md
+COMPTES-TEST.md
+DATABASE.md
+
+# journaux
+dev-server.*.log
+
+# fichiers de travail de l'entreprise à la racine (devis, factures, photos, suivi)
+/*.pdf
+/*.xlsx
+/PHOTOPAPIERTHERMIQUE.jpeg
+/SUIVI.md
