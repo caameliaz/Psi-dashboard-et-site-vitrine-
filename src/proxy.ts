@@ -79,6 +79,6 @@ export const config = {
     '/admin/:path*',
     '/api/((?!auth/).*)',
     // Pages publiques : on exclut les pages à jeton (d, r), les fichiers (avec extension), l'API déjà gérée ci-dessus et _next.
-    '/((?!api/|admin|_next/|d/|r/|.*\\..*).*)',
+    '/((?!api/|admin|_next/|d/|r/|reinitialiser/|.*\\..*).*)',
   ],
 };

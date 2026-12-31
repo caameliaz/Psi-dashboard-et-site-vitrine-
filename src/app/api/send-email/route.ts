@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requirePermission } from '@/lib/permissions';
+import { requireAdmin } from '@/lib/access';
 import { sendEmail } from '@/lib/email/send';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -7,7 +7,8 @@ import { rateLimit } from '@/lib/rate-limit';
 export async function POST(request: NextRequest) {
   const limited = rateLimit(request, 'send-email', 20, 60_000); // 20 envois / min / IP
   if (limited) return limited;
-  const guard = await requirePermission('voir_commandes');
+  // Réservé aux admins : le contenu est libre et part avec l'adresse de l'entreprise.
+  const guard = await requireAdmin();
   if (guard.error) return guard.error;
 
   try {
@@ -18,8 +19,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Champs requis manquants (to, subject, html/text)' }, { status: 400 });
     }
 
-    // Garde-fous anti-abus (le compte d'un commercial ne doit pas servir de relais d'envoi libre
-    // depuis l'adresse de l'entreprise) : UN seul destinataire valide, sujet sans saut de ligne
+    // Garde-fous anti-abus (un compte volé ne doit pas servir de relais d'envoi en masse) : UN seul destinataire valide, sujet sans saut de ligne
     // (injection d'en-têtes), taille bornée.
     const emailOk = typeof to === 'string' && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to.trim());
     if (!emailOk) return NextResponse.json({ error: 'Adresse du destinataire invalide (une seule adresse)' }, { status: 400 });

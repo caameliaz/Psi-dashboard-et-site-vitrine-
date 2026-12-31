@@ -2,7 +2,7 @@ import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { prisma } from './prisma';
-import { isBlocked, recordFail, recordSuccess } from './login-guard';
+import { takeAttempt, recordSuccess } from './login-guard';
 import { createAudit, LOGIN_ACTION } from './audit';
 import type { Role } from '@/types';
 
@@ -35,7 +35,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const email = String(credentials.email).toLowerCase();
 
         // ── Anti brute-force : max 5 tentatives ÉCHOUÉES / 15 min par email ──
-        if (isBlocked('login', email)) return null;
+        if (!(await takeAttempt('login', email))) return null;
 
         // Recherche INSENSIBLE à la casse : certains comptes ont une adresse enregistrée avec des majuscules
         // (« Sid.stiti@… ») alors que l'étape du code la met en minuscules → ils ne pouvaient jamais se connecter.
@@ -43,14 +43,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           where: { email: { equals: email.trim(), mode: 'insensitive' } }
         });
 
-        if (!user || !user.active) { recordFail('login', email); return null; }
+        if (!user || !user.active) return null;
 
         const passwordMatch = await bcrypt.compare(
           credentials.password as string,
           user.password
         );
 
-        if (!passwordMatch) { recordFail('login', email); return null; }
+        if (!passwordMatch) return null;
 
         // ── 2FA : code à 6 chiffres envoyé par email (cf. /api/auth/2fa/send) ──
         // Sauf compte exempté par un admin (twoFactorDisabled) : mot de passe seul.
@@ -64,14 +64,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           user.twoFactorCode === otp);
 
         if (!codeValid) {
-          recordFail('login', email);
           if (user.twoFactorCode && user.twoFactorExpires && user.twoFactorExpires.getTime() > Date.now()) {
             await prisma.user.update({ where: { id: user.id }, data: { twoFactorAttempts: { increment: 1 } } });
           }
           return null;
         }
 
-        recordSuccess('login', email); // reset le compteur en cas de succès
+        await recordSuccess('login', email); // reset le compteur en cas de succès
 
         // Code à usage unique : on l'invalide immédiatement après validation
         await prisma.user.update({

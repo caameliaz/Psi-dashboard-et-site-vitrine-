@@ -74,6 +74,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const session = await auth();
+    // Visiteur du site (sans session) : aucun champ interne accepté, aucune donnée de la base renvoyée (cf. /api/orders).
+    const trusted = Boolean(session?.user?.id);
 
     const primaryPhone: string = body.phone ?? '';
     const clientName: string = body.name ?? '';
@@ -104,7 +106,7 @@ export async function POST(request: NextRequest) {
     if (vErr) return NextResponse.json({ error: vErr }, { status: 400 });
 
     // 0. Identifiant explicite (devis créé DEPUIS une fiche client) — évite les doublons.
-    let client = body.clientId
+    let client = trusted && body.clientId
       ? await prisma.client.findUnique({ where: { id: String(body.clientId) } })
       : null;
 
@@ -160,7 +162,7 @@ export async function POST(request: NextRequest) {
     }
 
     const VALID_SOURCES = ['SITE', 'ADMIN', 'WHATSAPP', 'TELEPHONE', 'AUTRE'];
-    const source = VALID_SOURCES.includes(body.source) ? body.source : 'SITE';
+    const source = trusted && VALID_SOURCES.includes(body.source) ? body.source : 'SITE';
 
     const ref = await generateQuoteRef(client.wilaya);
     const quote = await prisma.quote.create({
@@ -180,13 +182,13 @@ export async function POST(request: NextRequest) {
         createdById: session?.user?.id ?? null,
         // Assignation : valeur fournie explicitement, sinon le responsable habituel du
         // client (Client.assignedToId), sinon le créateur (utilisateur connecté).
-        assignedToId: body.assignedToId ?? client.assignedToId ?? session?.user?.id ?? null,
-        invoiceNumber: body.invoiceNumber ?? null,
-        paymentMethod: body.paymentMethod ?? null,
-        paymentDate: body.paymentDate ? new Date(body.paymentDate) : null,
-        vatEnabled: Boolean(body.vatEnabled),
+        assignedToId: (trusted ? body.assignedToId : null) ?? client.assignedToId ?? session?.user?.id ?? null,
+        invoiceNumber: trusted ? body.invoiceNumber ?? null : null,
+        paymentMethod: trusted ? body.paymentMethod ?? null : null,
+        paymentDate: trusted && body.paymentDate ? new Date(body.paymentDate) : null,
+        vatEnabled: trusted && Boolean(body.vatEnabled),
         // Prix déjà défini à la création (facultatif) → conservé, pas de re-saisie
-        proposedPrice: body.proposedPrice != null ? Number(body.proposedPrice) : null,
+        proposedPrice: trusted && body.proposedPrice != null ? Number(body.proposedPrice) : null,
         items: {
           create: items.map((item: QuoteItemInput) => ({
             productId: item.productId ?? null,
@@ -195,7 +197,7 @@ export async function POST(request: NextRequest) {
             length: item.length ?? null,
             metrage: item.metrage ?? null,
             quantity: item.quantity,
-            unitPrice: item.unitPrice != null ? Number(item.unitPrice) : null,
+            unitPrice: trusted && item.unitPrice != null ? Number(item.unitPrice) : null,
           })),
         },
       },
@@ -206,7 +208,7 @@ export async function POST(request: NextRequest) {
       try { Object.assign(quote, await syncInvoiceNumber('quote', quote.id)); } catch (e) { console.error('[quotes] numéro de facture non réservé', e); }
     }
 
-    const isAdmin = body.source !== 'SITE';
+    const isAdmin = source !== 'SITE';
     const actorName = session?.user?.name ?? session?.user?.email ?? 'Agent';
     const clientLabel = client.company ?? client.name;
     // Devis du SITE = client externe → actorId null pour que TOUT LE MONDE reçoive la notif
@@ -237,7 +239,7 @@ export async function POST(request: NextRequest) {
       detail: `${client.company ?? client.name}`,
       quoteId: quote.id,
     });
-    return NextResponse.json(quote, { status: 201 });
+    return NextResponse.json(trusted ? quote : { ok: true, ref: quote.ref }, { status: 201 });
   } catch (error) {
     console.error('Error creating quote:', error);
     // Log détaillé pour debug

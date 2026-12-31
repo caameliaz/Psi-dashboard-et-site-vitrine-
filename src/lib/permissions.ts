@@ -86,6 +86,20 @@ export function hasPermission(user: SessionUser, perm: PermKey): boolean {
   return getPermissions(user).includes(perm);
 }
 
+/**
+ * Un non-admin qui gère les utilisateurs ne touche pas à un compte plus puissant que le sien : changer son
+ * email ou son mot de passe reviendrait à prendre ses droits. Admin, ou droit que l'auteur n'a pas → refusé.
+ */
+export function canManageUser(
+  actor: { role?: string; permissions?: string[] },
+  target: { role: string; permissions: string[] },
+): boolean {
+  if (actor.role === 'ADMIN') return true;
+  if (target.role === 'ADMIN') return false;
+  const miennes = new Set(actor.permissions ?? []);
+  return target.permissions.every((p) => miennes.has(p) || (RESTRICTIVE_PERMS as string[]).includes(p));
+}
+
 // ── Garde pour les routes API ────────────────────────────────────────────────
 import { NextResponse } from 'next/server';
 import { auth } from './auth';

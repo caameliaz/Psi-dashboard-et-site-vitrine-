@@ -1,11 +1,11 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 
 // Point d'entrée unique pour tout envoi d'email. Le reste du code ne doit
 // jamais parler directement à Nodemailer/Gmail — passer par sendEmail()
 // permet de migrer vers un autre provider (ex. Resend) sans rien changer
 // ailleurs.
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 
 // La boîte Contact@psi.dz est hébergée chez ICOSNET (cPanel), PAS chez Microsoft.
 // (vérifié : le MX de psi.dz pointe vers 197.140.11.7 et le SPF n'autorise que cette IP)

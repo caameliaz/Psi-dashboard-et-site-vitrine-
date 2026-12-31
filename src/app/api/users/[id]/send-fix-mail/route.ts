@@ -35,6 +35,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
         password: await bcrypt.hash(password, 10),
         resetRequested: false,
         resetRequestedAt: null,
+        resetTokenHash: null, resetTokenExpires: null,
         // un éventuel code de connexion en cours devient caduc
         twoFactorCode: null, twoFactorExpires: null, twoFactorAttempts: 0,
       },

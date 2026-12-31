@@ -1,4 +1,5 @@
 import { LOGO_BASE64 } from './logo-data';
+import { escapeHtml } from '@/lib/escape-html';
 
 // Bouts HTML/données partagés entre dailyRecapTemplate et weeklyRecapTemplate :
 // l'en-tête (titre à gauche + bouton "Ouvrir l'admin" à droite), les deux
@@ -159,10 +160,10 @@ export function renderItemsTable(items: RecapItem[]): string {
   const rows = items.map((i) => `
     <tr style="border-top:1px solid #F2F4F7">
       <td style="padding:14px 20px">${renderTypeBadge(i.type)}</td>
-      <td style="padding:14px 20px;font-family:monospace;font-weight:700;font-size:12px;color:${TYPE_STYLE[i.type].border}">${i.ref}</td>
-      <td style="padding:14px 20px;font-size:13px;font-weight:600;color:#0F172A">${i.client}</td>
+      <td style="padding:14px 20px;font-family:monospace;font-weight:700;font-size:12px;color:${TYPE_STYLE[i.type].border}">${escapeHtml(i.ref)}</td>
+      <td style="padding:14px 20px;font-size:13px;font-weight:600;color:#0F172A">${escapeHtml(i.client)}</td>
       <td style="padding:14px 20px">${renderStatusPill(i.statut)}</td>
-      <td style="padding:14px 20px;font-size:13px;font-weight:600;color:#0F172A;text-align:right">${i.montant}</td>
+      <td style="padding:14px 20px;font-size:13px;font-weight:600;color:#0F172A;text-align:right">${escapeHtml(i.montant)}</td>
     </tr>`).join('');
 
   return section(`

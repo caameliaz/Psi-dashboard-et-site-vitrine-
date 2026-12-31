@@ -1,4 +1,5 @@
 import { wrapEmail } from './shared';
+import { escapeHtml } from '@/lib/escape-html';
 
 // Deux emails autour de la réinitialisation de mot de passe :
 //  1. un utilisateur DEMANDE une réinitialisation  → prévient les admins
@@ -10,11 +11,12 @@ const ADMIN_URL = process.env.NEXTAUTH_URL ?? 'https://psi-algerie.com';
 export function renderPasswordResetRequestEmail(params: {
   name: string; email: string;
 }): { subject: string; html: string } {
-  const { name, email } = params;
+  const name = escapeHtml(params.name);
+  const email = escapeHtml(params.email);
 
   const body = `
     <p style="margin:0 0 4px;font-size:20px;font-weight:800;color:#0F172A">Mot de passe réinitialisé</p>
-    <p style="margin:0 0 20px;font-size:13px;color:#8A9BB5"><strong style="color:#0F172A">${name}</strong> a demandé un nouveau mot de passe. Il lui a été envoyé automatiquement par email — <strong>aucune action de votre part n'est nécessaire</strong>.</p>
+    <p style="margin:0 0 20px;font-size:13px;color:#8A9BB5"><strong style="color:#0F172A">${name}</strong> a choisi un nouveau mot de passe via « mot de passe oublié » — <strong>aucune action de votre part n'est nécessaire</strong>.</p>
 
     <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:18px;margin-bottom:20px">
       <table style="width:100%;border-collapse:collapse">
@@ -34,7 +36,7 @@ export function renderPasswordResetRequestEmail(params: {
     <a href="${ADMIN_URL}/admin/settings/users" style="display:inline-block;background:#4CAF4F;color:#fff;text-decoration:none;padding:11px 22px;border-radius:8px;font-size:13px;font-weight:700">Voir les utilisateurs →</a>
   `;
 
-  return { subject: `Mot de passe réinitialisé : ${name}`, html: wrapEmail(body) };
+  return { subject: `Mot de passe réinitialisé : ${params.name}`, html: wrapEmail(body) };
 }
 
 // ── 2. Mot de passe RÉINITIALISÉ → aux ADMINS (avec le nouveau mot de passe) ──

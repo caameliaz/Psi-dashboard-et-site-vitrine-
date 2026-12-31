@@ -83,6 +83,9 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const session = await auth();
+    // Visiteur du site (sans session) : on ne lui fait confiance pour aucun champ interne (fiche client visée,
+    // assignation, facturation, TVA, prix) et on ne lui renvoie jamais de données de la base.
+    const trusted = Boolean(session?.user?.id);
 
     const primaryPhone: string = body.client?.phone ?? '';
     const clientName: string = body.client?.name ?? '';
@@ -111,7 +114,7 @@ export async function POST(request: NextRequest) {
     // 0. Identifiant explicite (commande créée DEPUIS une fiche client) :
     //    c'est la source la plus fiable, elle évite de créer un doublon quand
     //    le téléphone est saisi différemment (espaces, +213 vs 0…).
-    let client = body.client?.id
+    let client = trusted && body.client?.id
       ? await prisma.client.findUnique({ where: { id: String(body.client.id) } })
       : null;
 
@@ -171,7 +174,7 @@ export async function POST(request: NextRequest) {
     }
 
     const VALID_SOURCES =['SITE', 'ADMIN', 'WHATSAPP', 'TELEPHONE', 'AUTRE'];
-    const source = VALID_SOURCES.includes(body.source) ? body.source : 'SITE';
+    const source = trusted && VALID_SOURCES.includes(body.source) ? body.source : 'SITE';
 
     const ref = await generateOrderRef(client.wilaya);
     const validItems = rawItems.filter(
@@ -197,9 +200,7 @@ export async function POST(request: NextRequest) {
     }
     const priceById = new Map(dbProducts.map((p) => [p.id, p.price]));
     // Utilisateur connecté (admin/commercial) : son prix saisi prime sur le catalogue (remise,
-    // prix négocié…). Commande du site public (pas de session) : prix catalogue imposé.
-    const trusted = Boolean(session?.user?.id);
-
+    // prix négocié…). Commande du site public : prix catalogue imposé, 0 pour une ligne libre.
     // Date de règlement antérieure à aujourd'hui (heure d'Alger) → vente déjà réalisée : la
     // commande est créée directement Livrée, datée du jour de règlement (comme les ventes
     // importées — cf. ventes/import : createdAt = deliveredAt, sans mouvement de stock).
@@ -224,12 +225,12 @@ export async function POST(request: NextRequest) {
         createdById: session?.user?.id ?? null,
         // Assignation : valeur fournie explicitement, sinon le responsable habituel du
         // client (Client.assignedToId), sinon le créateur (utilisateur connecté).
-        assignedToId: body.assignedToId ?? client.assignedToId ?? session?.user?.id ?? null,
+        assignedToId: (trusted ? body.assignedToId : null) ?? client.assignedToId ?? session?.user?.id ?? null,
         // Facturation / règlement (facultatifs)
-        invoiceNumber: body.invoiceNumber ?? null,
-        paymentMethod: body.paymentMethod ?? null,
-        paymentDate: body.paymentDate ? new Date(body.paymentDate) : null,
-        vatEnabled: Boolean(body.vatEnabled),
+        invoiceNumber: trusted ? body.invoiceNumber ?? null : null,
+        paymentMethod: trusted ? body.paymentMethod ?? null : null,
+        paymentDate: trusted && body.paymentDate ? new Date(body.paymentDate) : null,
+        vatEnabled: trusted && Boolean(body.vatEnabled),
         items: {
           create: validItems.map((item) => ({
             productId: item.productId || null,
@@ -237,7 +238,7 @@ export async function POST(request: NextRequest) {
             quantity: item.quantity as number,
             unitPrice: item.productId && !(trusted && item.unitPrice != null)
               ? (priceById.get(item.productId) ?? 0)
-              : Math.max(0, Number(item.unitPrice) || 0),
+              : trusted ? Math.max(0, Number(item.unitPrice) || 0) : 0,
             metrage: item.metrage ?? null,
           })),
         },
@@ -269,7 +270,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const isAdmin = body.source !== 'SITE';
+    const isAdmin = source !== 'SITE';
     const actorName = session?.user?.name ?? session?.user?.email ?? 'Agent';
     const clientLabel = client.company ?? client.name;
     // Commande du SITE = client externe → actorId null pour que TOUT LE MONDE reçoive la notif.
@@ -300,7 +301,8 @@ export async function POST(request: NextRequest) {
       orderId: order.id,
     });
     if (paidInPast && body.adjustStock === true) await scanLowStock(); // vente livrée directement : le stock a baissé
-    return NextResponse.json(order, { status: 201 });
+    // La commande complète contient la fiche client (email, téléphones, adresse) : réservée aux comptes connectés.
+    return NextResponse.json(trusted ? order : { ok: true, ref: order.ref }, { status: 201 });
   } catch (error: any) {
     console.error('[POST /api/orders] ERROR:', error);
     return NextResponse.json({

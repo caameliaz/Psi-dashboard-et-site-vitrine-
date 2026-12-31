@@ -664,6 +664,9 @@ model User {
   // Limite des réinitialisations publiques : 2 demandes max par compte et par fenêtre de 30 min (cf. /api/password-reset)
   resetWindowStart   DateTime?
   resetWindowCount   Int       @default(0)
+  // Lien « mot de passe oublié » à usage unique : seule l'empreinte SHA-256 du jeton est gardée (cf. lib/reset-token)
+  resetTokenHash     String?   @unique
+  resetTokenExpires  DateTime?
   twoFactorCode      String? // code 2FA à 6 chiffres en attente de validation (usage unique)
   twoFactorExpires   DateTime? // expiration du code 2FA (5 min)
   twoFactorAttempts  Int                @default(0) // tentatives échouées sur le code courant (invalide après 5)
@@ -926,4 +929,13 @@ model Document {
   @@index([orderId])
   @@index([quoteId])
   @@index([invoiceId])
+}
+
+// Essais de connexion ratés (ou en cours) : en base, car sur Vercel chaque instance a sa propre mémoire.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
 }
